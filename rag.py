@@ -142,13 +142,15 @@ class HybridIndex:
     Each hit is (chunk, fused_score_0_to_1, {tfidf, dense} component scores).
     """
 
-    def __init__(self, chunks: list[Chunk], embedder=None):
+    def __init__(self, chunks: list[Chunk], embedder=None, reranker="auto"):
         from embeddings import VectorIndex, get_embedder
+        from rerank import get_reranker
 
         self.chunks = chunks
         self.tfidf = TfidfIndex(chunks)
         self.embedder = embedder if embedder is not None else get_embedder()
         self.dense = VectorIndex(chunks, self.embedder) if self.embedder else None
+        self.reranker = get_reranker() if reranker == "auto" else reranker
 
     @property
     def backend(self) -> str:
@@ -171,11 +173,29 @@ class HybridIndex:
         ranked = sorted(fused.values(), key=lambda e: e["rrf"], reverse=True)
         # Normalise RRF (max = 2/61 with both retrievers) to a 0..1 score.
         scale = 61.0 / (2 if self.dense else 1)
-        return [
+        candidates = [
             (e["chunk"], min(1.0, e["rrf"] * scale),
-             {"tfidf": round(e["tfidf"], 3), "dense": round(e["dense"], 3)})
-            for e in ranked[:top_k]
+             {"tfidf": round(e["tfidf"], 3), "dense": round(e["dense"], 3),
+              "rerank": None})
+            for e in ranked[:pool]
         ]
+        if self.reranker and len(candidates) > 1:
+            # Cross-encoder stage: score (question, chunk) pairs jointly
+            # and blend with the fused retrieval score.
+            try:
+                scores = self.reranker.score(
+                    query, [c.text for c, _s, _d in candidates])
+                blended = []
+                for (chunk, fused_score, details), rerank_score in zip(candidates, scores):
+                    details = {**details, "rerank": round(float(rerank_score), 3)}
+                    blended.append((chunk,
+                                    0.45 * fused_score + 0.55 * float(rerank_score),
+                                    details))
+                blended.sort(key=lambda hit: hit[1], reverse=True)
+                candidates = blended
+            except Exception:
+                pass  # re-ranking is an enhancement, never a hard dependency
+        return candidates[:top_k]
 
 
 def key_terms(text: str, limit: int = 30) -> list[str]:
@@ -194,10 +214,11 @@ def key_terms(text: str, limit: int = 30) -> list[str]:
 
 
 class StudyAssistant:
-    def __init__(self, embedder=None):
+    def __init__(self, embedder=None, reranker="auto"):
         self.documents: dict[str, Document] = {}
         self.index: HybridIndex | None = None
         self._embedder = embedder  # None = auto-detect on first rebuild
+        self._reranker = reranker
         self._counter = 0
 
     # -- ingestion ---------------------------------------------------------
@@ -222,9 +243,11 @@ class StudyAssistant:
         if not chunks:
             self.index = None
             return
-        self.index = HybridIndex(chunks, embedder=self._embedder)
-        # Reuse the same embedder (and loaded model) on later rebuilds.
+        self.index = HybridIndex(chunks, embedder=self._embedder,
+                                 reranker=self._reranker)
+        # Reuse the same models (embedder + re-ranker) on later rebuilds.
         self._embedder = self.index.embedder
+        self._reranker = self.index.reranker
 
     def stats(self) -> dict:
         return {
@@ -253,14 +276,40 @@ class StudyAssistant:
             "semantic_embeddings": bool(getattr(embedder, "semantic", False)),
             "embedding_dim": getattr(embedder, "dim", None),
             "vector_backend": self.index.backend,
+            "reranker": getattr(self.index.reranker, "name", None),
+            "neural_reranker": bool(getattr(self.index.reranker, "neural", False)),
         }
 
     # -- question answering -------------------------------------------------
-    def ask(self, question: str, top_k: int = 4) -> dict:
+    FOLLOW_UP_RE = re.compile(
+        r"\b(it|that|this|they|them|those|these|its|their|same|more|"
+        r"simpler|example|again|else|above|previous)\b", re.IGNORECASE)
+    ANSWER_MODES = ("standard", "eli5", "exam", "oneliner")
+
+    def rewrite_query(self, question: str, history: list[dict] | None) -> str:
+        """Expand follow-ups ("explain that simpler") into a standalone
+        search query using the previous question's key terms."""
+        history = history or []
+        previous = [h["content"] for h in history
+                    if h.get("role") == "user" and h.get("content")]
+        if not previous:
+            return question
+        is_follow_up = (len(question.split()) <= 6
+                        or bool(self.FOLLOW_UP_RE.search(question)))
+        if not is_follow_up:
+            return question
+        context_terms = " ".join(key_terms(previous[-1], limit=6))
+        return f"{previous[-1]} {context_terms} {question}".strip()
+
+    def ask(self, question: str, top_k: int = 4,
+            history: list[dict] | None = None, mode: str = "standard") -> dict:
+        mode = mode if mode in self.ANSWER_MODES else "standard"
         if not self.index:
             return {"answer": "Add some notes first, then ask me anything about them.",
-                    "citations": [], "mode": "empty"}
-        hits = self.index.search(question, top_k=top_k)
+                    "citations": [], "mode": "empty", "confidence": None,
+                    "answer_mode": mode}
+        search_query = self.rewrite_query(question, history)
+        hits = self.index.search(search_query, top_k=top_k, pool=max(12, top_k * 3))
         # A hit counts only if at least one retriever is genuinely confident:
         # exact-term overlap for TF-IDF, or semantic similarity for dense.
         confident = hits and (
@@ -272,23 +321,51 @@ class StudyAssistant:
                           "or check whether the right document is uploaded.",
                 "citations": [],
                 "mode": "no-match",
+                "confidence": {"score": 0.0, "level": "none",
+                               "note": "No chunk in your notes matched this question."},
+                "answer_mode": mode,
+                "rewritten_query": search_query if search_query != question else None,
             }
         citations = [
             {"source": chunk.citation, "score": round(score, 3),
              "tfidf_score": details["tfidf"], "dense_score": details["dense"],
+             "rerank_score": details.get("rerank"),
              "excerpt": chunk.text[:280] + ("…" if len(chunk.text) > 280 else "")}
             for chunk, score, details in hits
         ]
+        confidence = self._confidence(hits)
+        result = {"citations": citations, "confidence": confidence,
+                  "answer_mode": mode,
+                  "rewritten_query": search_query if search_query != question else None}
         if os.environ.get("OPENAI_API_KEY"):
             try:
-                answer = self._llm_answer(question, hits)
-                return {"answer": answer, "citations": citations, "mode": "llm"}
+                return {**result, "answer": self._llm_answer(
+                    question, hits, history=history, mode=mode), "mode": "llm"}
             except Exception:
                 pass  # fall back to extractive answering
-        return {"answer": self._extractive_answer(question, hits),
-                "citations": citations, "mode": "extractive"}
+        return {**result,
+                "answer": self._extractive_answer(search_query, hits, mode=mode),
+                "mode": "extractive"}
 
-    def _extractive_answer(self, question: str, hits) -> str:
+    def _confidence(self, hits) -> dict:
+        """Calibrated-ish confidence from the top hit's component scores."""
+        _chunk, fused, details = hits[0]
+        dense_threshold = getattr(self.index.embedder, "dense_threshold", 0.30)
+        signals = [fused,
+                   min(1.0, details["tfidf"] / 0.35),
+                   min(1.0, details["dense"] / max(dense_threshold * 1.6, 0.01))]
+        if details.get("rerank") is not None:
+            signals.append(details["rerank"])
+        score = round(sum(signals) / len(signals), 3)
+        if score >= 0.65:
+            level, note = "high", "Strong match in your notes."
+        elif score >= 0.4:
+            level, note = "medium", "Reasonable match — check the citations."
+        else:
+            level, note = "low", "Weak match — your notes may barely cover this."
+        return {"score": score, "level": level, "note": note}
+
+    def _extractive_answer(self, question: str, hits, mode: str = "standard") -> str:
         """Pick the sentences from retrieved chunks that best match the
         question, so the answer is composed only of source text."""
         q_terms = set(tokenize(question))
@@ -328,9 +405,13 @@ class StudyAssistant:
                 continue
             seen.add(key)
             chosen.append(f"{sentence} [{chunk.citation}]")
-            if len(chosen) >= 4:
+            if len(chosen) >= {"oneliner": 1, "eli5": 2}.get(mode, 4):
                 break
         if chosen:
+            if mode == "exam":
+                return "\n".join(f"- {point}" for point in chosen)
+            if mode == "eli5":
+                return "In simple terms: " + " ".join(chosen)
             return " ".join(chosen)
         # Semantic hit with no shared keywords: lead with the top chunk's
         # opening sentences rather than failing.
@@ -339,17 +420,31 @@ class StudyAssistant:
                      if s[:1].isupper() and s[-1] in ".!?"][:2]
         return " ".join(f"{s} [{best.citation}]" for s in sentences) or best.text[:400]
 
-    def _llm_answer(self, question: str, hits) -> str:
+    MODE_INSTRUCTIONS = {
+        "standard": "Answer clearly and completely.",
+        "eli5": "Explain it very simply, as if to a beginner, in a few short sentences.",
+        "exam": "Write a structured exam-style answer with bullet points, "
+                "as if for a 5-mark question.",
+        "oneliner": "Answer in exactly one sentence.",
+    }
+
+    def _llm_answer(self, question: str, hits, history=None, mode: str = "standard") -> str:
         context = "\n\n".join(f"[{c.citation}]\n{c.text}" for c, _, _d in hits)
+        messages = [
+            {"role": "system",
+             "content": "You are a study assistant. Answer ONLY from the "
+                        "provided notes. Cite sources like [file, p.2]. "
+                        "If the notes don't contain the answer, say so. "
+                        + self.MODE_INSTRUCTIONS.get(mode, "")},
+        ]
+        for turn in (history or [])[-6:]:
+            if turn.get("role") in ("user", "assistant") and turn.get("content"):
+                messages.append({"role": turn["role"], "content": turn["content"]})
+        messages.append(
+            {"role": "user", "content": f"Notes:\n{context}\n\nQuestion: {question}"})
         payload = {
             "model": os.environ.get("OPENAI_MODEL", "gpt-4o-mini"),
-            "messages": [
-                {"role": "system",
-                 "content": "You are a study assistant. Answer ONLY from the "
-                            "provided notes. Cite sources like [file, p.2]. "
-                            "If the notes don't contain the answer, say so."},
-                {"role": "user", "content": f"Notes:\n{context}\n\nQuestion: {question}"},
-            ],
+            "messages": messages,
             "temperature": 0.2,
         }
         req = urllib.request.Request(
@@ -365,6 +460,15 @@ class StudyAssistant:
     # -- study tools ---------------------------------------------------------
     def _all_text(self) -> str:
         return "\n".join(p for d in self.documents.values() for p in d.pages)
+
+    def _sentences_with_source(self) -> list[tuple[str, str]]:
+        """(sentence, citation) pairs so study tools can cite pages too."""
+        pairs = []
+        for doc in self.documents.values():
+            for page_no, page in enumerate(doc.pages, start=1):
+                for sentence in split_sentences(page):
+                    pairs.append((sentence, f"{doc.name}, p.{page_no}"))
+        return pairs
 
     def summary(self, max_points: int = 8) -> dict:
         if not self.documents:
@@ -383,9 +487,11 @@ class StudyAssistant:
 
     def flashcards(self, count: int = 8) -> list[dict]:
         """Definition-style cards first ('X is ...'), then cloze cards."""
+        from study import card_id
+
         cards: list[dict] = []
         seen: set[str] = set()
-        for sentence in split_sentences(self._all_text()):
+        for sentence, source in self._sentences_with_source():
             match = re.match(r"^([A-Z][\w\- ]{2,40}?)\s+(?:is|are|refers to|means)\s+(.+)$", sentence)
             if match:
                 term = re.sub(r"^(?:An|A|The)\s+", "", match.group(1).strip())
@@ -393,16 +499,22 @@ class StudyAssistant:
                     "those", "these", "this", "that", "it", "they", "there"}
                 if not bad_start and term.lower() not in seen and len(term.split()) <= 5:
                     seen.add(term.lower())
-                    cards.append({"front": f"What is {term}?", "back": sentence})
+                    front = f"What is {term}?"
+                    cards.append({"id": card_id(front), "front": front,
+                                  "back": sentence, "topic": term.lower(),
+                                  "source": source})
             if len(cards) >= count:
                 return cards
         terms = [t for t in key_terms(self._all_text(), limit=40) if " " in t or len(t) > 5]
-        for sentence in split_sentences(self._all_text()):
+        for sentence, source in self._sentences_with_source():
             for term in terms:
                 if term.lower() in sentence.lower() and term.lower() not in seen:
                     seen.add(term.lower())
                     blanked = re.sub(re.escape(term), "_____", sentence, flags=re.IGNORECASE)
-                    cards.append({"front": f"Fill in the blank: {blanked}", "back": term})
+                    front = f"Fill in the blank: {blanked}"
+                    cards.append({"id": card_id(front), "front": front,
+                                  "back": term, "topic": term.lower(),
+                                  "source": source})
                     break
             if len(cards) >= count:
                 break
@@ -413,7 +525,7 @@ class StudyAssistant:
         terms = [t for t in key_terms(self._all_text(), limit=60) if len(t) > 3]
         questions: list[dict] = []
         used: set[str] = set()
-        for sentence in split_sentences(self._all_text()):
+        for sentence, source in self._sentences_with_source():
             for term in terms:
                 if term.lower() in used:
                     continue
@@ -430,6 +542,8 @@ class StudyAssistant:
                             rf"\b{re.escape(term)}\b", "_____", sentence, flags=re.IGNORECASE),
                         "options": options,
                         "answer": term,
+                        "topic": term.lower(),
+                        "source": source,
                     })
                     break
             if len(questions) >= count:
