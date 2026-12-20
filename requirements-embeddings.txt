@@ -1,0 +1,8 @@
+# Dense retrieval: FAISS vector index + semantic embeddings.
+# Pick ONE embedding provider:
+#   fastembed             -> ONNX, no PyTorch, model BAAI/bge-small-en-v1.5
+#   sentence-transformers -> PyTorch, model all-MiniLM-L6-v2
+faiss-cpu>=1.8
+numpy>=1.26
+fastembed>=0.3
+# sentence-transformers>=2.7

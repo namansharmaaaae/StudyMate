@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StudyMate — AI Study Assistant</title>
+<style>
+  :root{--bg:#0f1220;--card:#1a1e33;--card2:#222845;--text:#eef0ff;--muted:#9aa3c7;
+        --accent:#7c6cff;--accent2:#2dd4bf;--border:#2c3358}
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+    background:radial-gradient(1000px 500px at 80% -10%,#2a2f5e,var(--bg));color:var(--text);min-height:100vh}
+  header{padding:28px 20px 8px;max-width:1080px;margin:auto}
+  h1{margin:0;font-size:30px} h1 span{color:var(--accent2)}
+  .sub{color:var(--muted);margin-top:6px}
+  main{max-width:1080px;margin:auto;padding:16px 20px 40px;display:grid;
+       grid-template-columns:320px 1fr;gap:16px}
+  @media(max-width:820px){main{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:18px}
+  .card h2{margin:0 0 12px;font-size:16px;letter-spacing:.02em}
+  button{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:10px 14px;
+         font-weight:600;cursor:pointer} button:hover{filter:brightness(1.12)}
+  button.ghost{background:var(--card2);color:var(--text);border:1px solid var(--border)}
+  button.small{padding:5px 9px;font-size:12px}
+  input[type=text]{flex:1;background:var(--card2);border:1px solid var(--border);color:var(--text);
+    border-radius:10px;padding:12px;font-size:15px}
+  .row{display:flex;gap:8px;flex-wrap:wrap}
+  .doc{display:flex;justify-content:space-between;align-items:center;gap:8px;
+       background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:9px 11px;margin-top:8px}
+  .doc small{color:var(--muted);display:block}
+  .msg{margin:12px 0;padding:13px 15px;border-radius:14px;line-height:1.55;white-space:pre-wrap}
+  .msg.you{background:#2a2f5e;margin-left:12%}
+  .msg.bot{background:var(--card2);margin-right:6%}
+  .cite{margin-top:10px;padding:9px 11px;border-left:3px solid var(--accent2);
+        background:rgba(45,212,191,.07);border-radius:0 8px 8px 0;font-size:13px;color:var(--muted)}
+  .cite b{color:var(--accent2)}
+  .tabs{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+  .tabs button.active{background:var(--accent2);color:#06231f}
+  .flash{background:var(--card2);border:1px solid var(--border);border-radius:14px;
+         padding:22px;min-height:130px;display:flex;align-items:center;justify-content:center;
+         text-align:center;font-size:17px;cursor:pointer;line-height:1.5}
+  .opt{display:block;width:100%;text-align:left;margin-top:8px;background:var(--card2);
+       border:1px solid var(--border);color:var(--text)}
+  .opt.right{border-color:var(--accent2);background:rgba(45,212,191,.15)}
+  .opt.wrong{border-color:#f87171;background:rgba(248,113,113,.12)}
+  .pill{display:inline-block;background:var(--card2);border:1px solid var(--border);
+        border-radius:999px;padding:4px 10px;margin:3px;font-size:13px}
+  .muted{color:var(--muted)} .err{color:#fca5a5}
+  ul{line-height:1.65;padding-left:20px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Study<span>Mate</span></h1>
+  <div class="sub">A RAG study assistant — upload your notes, ask questions, get answers with citations, flashcards and quizzes.</div>
+</header>
+<main>
+  <section class="card">
+    <h2>📚 Your notes</h2>
+    <div class="row">
+      <button onclick="document.getElementById('file').click()">Upload notes</button>
+      <button class="ghost" onclick="loadSample()">Try sample notes</button>
+    </div>
+    <input id="file" type="file" accept=".pdf,.txt,.md" hidden>
+    <p class="muted" style="font-size:13px">PDF, TXT or Markdown. Files are processed locally by this app.</p>
+    <div id="docs"><p class="muted">No documents yet.</p></div>
+    <p id="status" class="muted" style="font-size:13px"></p>
+  </section>
+
+  <section class="card">
+    <div class="tabs">
+      <button data-tab="chat" class="active" onclick="showTab('chat',this)">💬 Ask</button>
+      <button data-tab="summary" onclick="showTab('summary',this)">📝 Summary</button>
+      <button data-tab="cards" onclick="showTab('cards',this)">🃏 Flashcards</button>
+      <button data-tab="quiz" onclick="showTab('quiz',this)">🎯 Quiz</button>
+    </div>
+
+    <div id="tab-chat">
+      <div id="chat"><div class="msg bot">Hi! Add your notes on the left — or tap “Try sample notes” — then ask me anything about them. I’ll answer only from your material and cite the page.</div></div>
+      <form class="row" onsubmit="ask(event)">
+        <input id="q" type="text" placeholder="e.g. What is RAG and why does it reduce hallucinations?" autocomplete="off">
+        <button type="submit">Ask</button>
+      </form>
+    </div>
+
+    <div id="tab-summary" hidden><div id="summary" class="muted">Upload notes, then open this tab.</div></div>
+
+    <div id="tab-cards" hidden>
+      <div class="flash" id="flash" onclick="flip()">Upload notes, then open this tab.</div>
+      <div class="row" style="margin-top:10px;justify-content:center">
+        <button class="ghost" onclick="moveCard(-1)">← Prev</button>
+        <span id="cardcount" class="muted" style="align-self:center"></span>
+        <button class="ghost" onclick="moveCard(1)">Next →</button>
+      </div>
+      <p class="muted" style="text-align:center;font-size:13px">Tap the card to flip it.</p>
+    </div>
+
+    <div id="tab-quiz" hidden><div id="quiz" class="muted">Upload notes, then open this tab.</div></div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+async function api(path, body){
+  const r = await fetch(path, body ? {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)} : {});
+  const data = await r.json();
+  if(!r.ok) throw new Error(data.error || 'Something went wrong');
+  return data;
+}
+function renderDocs(stats){
+  $('docs').innerHTML = stats.documents.length ? stats.documents.map(d =>
+    `<div class="doc"><div><b>${d.name}</b><small>${d.pages} page(s) · ${d.chunks} chunks · ${d.words} words</small></div>
+     <button class="ghost small" onclick="removeDoc('${d.id}')">Remove</button></div>`).join('')
+    : '<p class="muted">No documents yet.</p>';
+  const r = stats.retrieval || {};
+  $('status').textContent = stats.total_chunks
+    ? `Indexed ${stats.total_chunks} chunks · retrieval: ${r.mode || ''}` +
+      (r.embedder ? ` · embeddings: ${r.embedder} (${r.embedding_dim}d, ${r.vector_backend})` : '') +
+      ` · answers: ${stats.llm_enabled ? 'LLM-generated' : 'extractive'}` : '';
+}
+async function refresh(){ renderDocs(await api('/api/stats')); }
+async function loadSample(){ try{ renderDocs(await api('/api/sample',{})); }catch(e){ alert(e.message); } }
+async function removeDoc(id){ renderDocs(await api('/api/remove',{id})); }
+$('file').addEventListener('change', async e => {
+  const f = e.target.files[0]; if(!f) return;
+  try{
+    let payload;
+    if(f.name.toLowerCase().endsWith('.pdf')){
+      const buf = new Uint8Array(await f.arrayBuffer());
+      let bin=''; buf.forEach(b=>bin+=String.fromCharCode(b));
+      payload = {name:f.name, data_base64:btoa(bin)};
+    } else payload = {name:f.name, text: await f.text()};
+    renderDocs(await api('/api/upload', payload));
+  }catch(err){ alert(err.message); }
+  e.target.value='';
+});
+function addMsg(text, cls, citations){
+  const div=document.createElement('div'); div.className='msg '+cls; div.textContent=text;
+  (citations||[]).forEach(c=>{
+    const el=document.createElement('div'); el.className='cite';
+    el.innerHTML=`<b>${c.source}</b> · relevance ${c.score} (TF-IDF ${c.tfidf_score ?? '–'} · dense ${c.dense_score ?? '–'})<br>`;
+    el.append(document.createTextNode(c.excerpt)); div.append(el);
+  });
+  $('chat').append(div); div.scrollIntoView({behavior:'smooth',block:'end'});
+}
+async function ask(e){
+  e.preventDefault(); const q=$('q').value.trim(); if(!q) return;
+  $('q').value=''; addMsg(q,'you');
+  try{ const r=await api('/api/ask',{question:q}); addMsg(r.answer,'bot',r.citations); }
+  catch(err){ addMsg(err.message,'bot'); }
+}
+let cards=[], cardIdx=0, flipped=false;
+function renderCard(){
+  if(!cards.length){ $('flash').textContent='No flashcards could be generated yet.'; $('cardcount').textContent=''; return; }
+  $('flash').textContent = flipped ? cards[cardIdx].back : cards[cardIdx].front;
+  $('cardcount').textContent = `${cardIdx+1} / ${cards.length}`;
+}
+function flip(){ flipped=!flipped; renderCard(); }
+function moveCard(d){ if(cards.length){ cardIdx=(cardIdx+d+cards.length)%cards.length; flipped=false; renderCard(); } }
+async function showTab(name, btn){
+  document.querySelectorAll('.tabs button').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  ['chat','summary','cards','quiz'].forEach(t=>$('tab-'+t).hidden = t!==name);
+  try{
+    if(name==='summary'){
+      const s=await api('/api/summary');
+      $('summary').innerHTML = s.points.length
+        ? '<ul>'+s.points.map(p=>`<li>${p}</li>`).join('')+'</ul><h3>Key terms</h3>'+
+          s.key_terms.map(t=>`<span class="pill">${t}</span>`).join('')
+        : 'Upload notes first.';
+    }
+    if(name==='cards'){ cards=(await api('/api/flashcards')).cards; cardIdx=0; flipped=false; renderCard(); }
+    if(name==='quiz'){
+      const qs=(await api('/api/quiz')).questions;
+      $('quiz').innerHTML = qs.length ? qs.map((q,i)=>
+        `<div style="margin-bottom:18px"><b>Q${i+1}.</b> ${q.question}`+
+        q.options.map(o=>`<button class="opt" onclick="check(this,'${o.replace(/'/g,"\\'")}','${q.answer.replace(/'/g,"\\'")}')">${o}</button>`).join('')+'</div>').join('')
+        : 'Upload notes first.';
+    }
+  }catch(err){ alert(err.message); }
+}
+function check(btn, picked, answer){
+  btn.parentElement.querySelectorAll('.opt').forEach(b=>{
+    b.disabled=true;
+    if(b.textContent===answer) b.classList.add('right');
+    else if(b===btn) b.classList.add('wrong');
+  });
+}
+refresh();
+</script>
+</body>
+</html>

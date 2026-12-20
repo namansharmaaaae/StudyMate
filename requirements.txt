@@ -1,0 +1,2 @@
+# Optional — only needed for PDF uploads. Everything else is standard library.
+pypdf>=4.0
