@@ -1,0 +1,10 @@
+# Optional extras — install only what you need.
+# OCR for scanned PDFs / photos of notes (also needs the Tesseract and
+# Poppler programs installed on your system):
+# pytesseract>=0.3
+# pdf2image>=1.17
+# Pillow>=10.0
+# YouTube lecture transcripts:
+# youtube-transcript-api>=0.6
+# Neural cross-encoder re-ranker (otherwise a lexical scorer is used):
+# sentence-transformers>=2.7

@@ -2,3 +2,4 @@ __pycache__/
 *.pyc
 index.faiss
 index_meta.json
+studymate_data/
