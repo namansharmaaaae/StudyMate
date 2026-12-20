@@ -108,16 +108,48 @@ def _transcript_via_package(video_id: str) -> str | None:
         from youtube_transcript_api import YouTubeTranscriptApi
     except ImportError:
         return None
+    api = YouTubeTranscriptApi()
+    # 1) Any available caption track, in any language (manual tracks
+    #    first, English first) — lectures are often captioned in Hindi
+    #    or another language rather than English.
     try:
-        api = YouTubeTranscriptApi()
-        fetched = api.fetch(video_id)
-        return " ".join(snippet.text for snippet in fetched)
+        tracks = list(api.list(video_id))
+        tracks.sort(key=lambda t: (t.is_generated,
+                                   not t.language_code.startswith("en")))
+        for track in tracks:
+            try:
+                fetched = track.fetch()
+                text = " ".join(snippet.text for snippet in fetched)
+                if text.strip():
+                    return text
+            except Exception:
+                continue
+            if getattr(track, "is_translatable", False):
+                try:
+                    fetched = track.translate("en").fetch()
+                    text = " ".join(snippet.text for snippet in fetched)
+                    if text.strip():
+                        return text
+                except Exception:
+                    continue
     except Exception:
-        try:  # older package versions
-            parts = YouTubeTranscriptApi.get_transcript(video_id)
-            return " ".join(part["text"] for part in parts)
+        pass
+    # 2) Direct fetch with a broad language preference list.
+    for languages in (["en", "en-IN", "hi", "hi-IN"], None):
+        try:
+            fetched = (api.fetch(video_id, languages=languages)
+                       if languages else api.fetch(video_id))
+            text = " ".join(snippet.text for snippet in fetched)
+            if text.strip():
+                return text
         except Exception:
-            return None
+            continue
+    try:  # older package versions
+        parts = YouTubeTranscriptApi.get_transcript(
+            video_id, languages=["en", "en-IN", "hi", "hi-IN"])
+        return " ".join(part["text"] for part in parts)
+    except Exception:
+        return None
 
 
 def _transcript_via_captions(video_id: str) -> str | None:
@@ -156,9 +188,11 @@ def youtube_transcript(url: str) -> tuple[str, list[str]]:
     text = _transcript_via_package(video_id) or _transcript_via_captions(video_id)
     if not text or not text.strip():
         raise RuntimeError(
-            "No captions found for that video (captions may be disabled). "
-            "Try a video with subtitles, or install youtube-transcript-api: "
-            "`py -m pip install youtube-transcript-api`.")
+            "No captions found for that video in any language — captions "
+            "may be disabled, or YouTube is blocking caption requests from "
+            "this network. Try a video with subtitles (check the CC button "
+            "on YouTube), or download the transcript and upload it as a "
+            ".txt file instead.")
     words = text.split()
     pages = [" ".join(words[i:i + 700]) for i in range(0, len(words), 700)]
     return f"youtube-{video_id}.txt", pages
