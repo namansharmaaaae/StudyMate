@@ -13,9 +13,13 @@ embeddings and FAISS switch on automatically when installed.
 ## Run it
 
 ```bash
-python3 app.py
+python3 app.py        # Windows: py app.py
 # open http://localhost:8000
 ```
+
+On Windows use `py` instead of `python3`, and `py -m pip ...` instead of
+`pip ...`, so packages install into the Python that runs the app. Run the
+commands from inside the extracted `ai-study-assistant` folder.
 
 Tap **“Try sample notes”** for an instant demo, or upload your own
 `.txt` / `.md` notes. For PDF uploads, install the one optional dependency:
@@ -27,8 +31,8 @@ pip install pypdf
 ### Semantic embeddings + FAISS (recommended)
 
 ```bash
-pip install -r requirements-embeddings.txt   # faiss-cpu + fastembed
-python3 app.py
+pip install -r requirements-embeddings.txt   # faiss-cpu + fastembed + pypdf
+python3 app.py                                # Windows: py -m pip ... / py app.py
 ```
 
 The first run downloads the embedding model (`BAAI/bge-small-en-v1.5`,
@@ -73,22 +77,44 @@ sentences, which makes hallucination impossible by construction.
 
 | File | What it does |
 |---|---|
-| `rag.py` | The RAG engine: tokeniser, chunker, TF-IDF + hybrid RRF retrieval, answer generation, summary/flashcard/quiz generators |
+| `rag.py` | The RAG engine: tokeniser, chunker, TF-IDF + hybrid RRF retrieval, query rewriting, answer modes + confidence, summary/flashcard/quiz generators |
 | `embeddings.py` | Embedding providers (sentence-transformers / fastembed / hashing fallback) and the FAISS vector index with persistence |
-| `app.py` | Web server + JSON API (Python standard library only) |
-| `static/index.html` | Single-page UI: Ask / Summary / Flashcards / Quiz tabs |
+| `rerank.py` | Cross-encoder re-ranking (sentence-transformers / fastembed / lexical cross-feature fallback) |
+| `study.py` | SM-2 spaced repetition, weak-topic tracking, mock-test scoring, Anki/Markdown exports |
+| `ingest.py` | DOCX/PPTX extraction (stdlib), OCR for scans/photos, YouTube lecture transcripts |
+| `store.py` | Persistent library + history + progress (JSON, atomic writes) |
+| `app.py` | Web server + JSON/SSE API (Python standard library only) |
+| `static/index.html` | Minimal single-page UI: Ask / Summary / Flashcards / Quiz / Mock test |
 | `data/sample_notes.md` | Sample lecture notes on RAG itself, split into 3 pages |
-| `tests/test_rag.py` | Unit tests — run with `python3 -m unittest discover tests` |
+| `tests/` | Unit tests — run with `python3 -m unittest discover tests` |
 
 ## Features
 
 - **Ask with citations** — every answer shows the source file, page, relevance
-  score and the exact excerpt used.
-- **Honest “not in your notes”** — if retrieval finds nothing relevant, it
-  says so instead of guessing.
-- **Summary** — extractive key points + key terms.
-- **Flashcards** — definition cards (“What is chunking?”) and fill-in-the-blank cards.
-- **Quiz** — multiple-choice cloze questions generated from your material.
+  score (TF-IDF + dense + re-rank components) and the exact excerpt used.
+- **Cross-encoder re-ranking** — hybrid retrieval pulls a candidate pool, then
+  a cross-encoder scores (question, chunk) pairs jointly and re-orders them.
+  Neural when sentence-transformers/fastembed is installed; a clearly
+  labelled lexical cross-feature scorer otherwise.
+- **Chat history + follow-ups** — "explain that simpler" is rewritten into a
+  standalone query using the previous question; history persists across restarts.
+- **Answer modes** — Standard, Simple (ELI5), Exam answer (bullet points),
+  One-liner.
+- **Confidence score** — every answer carries a high/medium/low confidence
+  derived from retrieval signals, with an honest "not in your notes" when
+  nothing matches.
+- **Streaming answers** — server-sent events stream the answer as it arrives.
+- **Persistent library** — documents, history, flashcard schedule and quiz
+  progress survive restarts (`studymate_data/state.json`).
+- **Summary** — extractive key points + key terms, exportable as Markdown.
+- **Flashcards with spaced repetition** — SM-2 scheduling (Again/Hard/Good/
+  Easy), due-card ordering, Anki-compatible export.
+- **Quiz + weak-topic tracker** — per-topic accuracy with "revise first"
+  suggestions, persisted across sessions.
+- **Mock test mode** — timed test, graded at submission with a per-topic
+  breakdown and the questions you missed (with sources).
+- **More ingestion** — PDF, DOCX, PPTX, TXT, Markdown, photos/scans via OCR
+  (optional), and YouTube lecture transcripts from a pasted link.
 
 ## Design decisions (good viva material)
 
@@ -111,24 +137,37 @@ sentences, which makes hallucination impossible by construction.
 - **Why extractive answers by default?** They cannot hallucinate. The LLM
   mode trades that guarantee for fluency, constrained by a
   “answer only from the notes” prompt.
+- **Why re-rank?** Bi-encoders score question and chunk independently;
+  a cross-encoder reads them together and judges relevance far more
+  precisely — too slow for the whole corpus, ideal for a 12-chunk pool.
+- **Why SM-2?** It is the proven spaced-repetition algorithm behind Anki's
+  classic scheduler: intervals grow with successful recall, reset on lapses.
 
 ## Roadmap / upgrades
 
-1. Cross-encoder re-ranking of the top-20 chunks before answering.
-2. Persistent storage (SQLite) so documents survive restarts, with user accounts.
-3. OCR for scanned notes; slide (`.pptx`) and Word (`.docx`) ingestion.
-4. Evaluation harness: recall@k for retrieval, faithfulness checks for answers.
-5. Deploy: any Python host works (`PORT` env var is respected).
+1. Evaluation harness: recall@k for retrieval, faithfulness checks for answers.
+2. User accounts + SQLite/Postgres for multi-user deployment.
+3. Deploy: any Python host works (`PORT` env var is respected).
 
 ## API
 
 | Endpoint | Method | Body / returns |
 |---|---|---|
-| `/api/stats` | GET | documents, chunk count, LLM on/off |
-| `/api/upload` | POST | `{name, text}` or `{name, data_base64}` for PDFs |
+| `/api/stats` | GET | documents, chunk count, retrieval info, progress |
+| `/api/upload` | POST | `{name, text}` or `{name, data_base64}` (PDF/DOCX/PPTX/image) |
 | `/api/sample` | POST | loads the bundled sample notes |
-| `/api/ask` | POST | `{question}` → `{answer, citations[], mode}` |
+| `/api/youtube` | POST | `{url}` → indexes the lecture transcript |
+| `/api/ask` | POST | `{question, mode?, history?}` → `{answer, citations[], confidence, mode}` |
+| `/api/ask/stream` | POST | same, streamed as server-sent events |
+| `/api/history` | GET | persisted chat history |
+| `/api/history/clear` | POST | clears chat history |
 | `/api/summary` | GET | `{points[], key_terms[]}` |
-| `/api/flashcards` | GET | `{cards[{front, back}]}` |
-| `/api/quiz` | GET | `{questions[{question, options[], answer}]}` |
+| `/api/flashcards` | GET | `{cards[{id, front, back, topic, source, due}], due}` |
+| `/api/flashcards/review` | POST | `{card_id, grade}` (0-5, SM-2) |
+| `/api/quiz` | GET | `{questions[{question, options[], answer, topic, source}]}` |
+| `/api/quiz/result` | POST | `{topic, correct}` → progress report |
+| `/api/mock` | GET | timed test questions |
+| `/api/mock/submit` | POST | `{questions, answers}` → score report |
+| `/api/progress` | GET | per-topic accuracy + weak topics |
+| `/api/export?kind=flashcards\|summary\|quiz` | GET | Anki TSV / Markdown download |
 | `/api/remove` | POST | `{id}` |

@@ -248,6 +248,38 @@
     color:var(--faint); font-size:13px;
     display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap;
   }
+  .row{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+  .row.between{justify-content:space-between}
+  .modes{display:inline-flex; gap:2px; padding:3px; background:var(--surface-2);
+    border:1px solid var(--border); border-radius:9px}
+  .modes button{background:transparent; color:var(--muted); border:0;
+    padding:4px 10px; border-radius:6px; font-size:13px}
+  .modes button.active{background:var(--surface); color:var(--text);
+    box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .conf{display:inline-block; margin-top:10px; padding:3px 10px; font-size:12px;
+    border:1px solid var(--border); border-radius:999px; color:var(--muted)}
+  .conf.high{color:var(--ok); border-color:var(--ok)}
+  .conf.low{color:var(--bad); border-color:var(--bad)}
+  .text-input{flex:1; min-width:0; border:1px solid var(--border-strong);
+    border-radius:9px; padding:8px 12px; background:var(--surface);
+    color:var(--text); font:inherit; font-size:14px}
+  .side-block{margin-top:20px; padding-top:16px; border-top:1px solid var(--border)}
+  .side-block h2{margin-bottom:10px}
+  .export-links{display:flex; gap:6px; flex-wrap:wrap}
+  .export-links a{font-size:13px; color:var(--muted); text-decoration:none;
+    border:1px solid var(--border); border-radius:8px; padding:5px 10px;
+    transition:border-color .18s var(--ease), color .18s var(--ease)}
+  .export-links a:hover{border-color:var(--text); color:var(--text)}
+  .topic{margin-bottom:10px; font-size:13.5px}
+  .topic .row{justify-content:space-between}
+  .bar-track{height:5px; background:var(--surface-2); border-radius:99px;
+    overflow:hidden; margin-top:4px}
+  .bar-fill{height:100%; background:var(--text); border-radius:99px;
+    transition:width .5s var(--ease)}
+  .bar-fill.weak{background:var(--bad)}
+  .grades{display:flex; gap:8px; justify-content:center; margin-top:14px}
+  .timer{font-variant-numeric:tabular-nums; font-weight:600}
+  .score-big{font-size:34px; font-weight:650; letter-spacing:-.02em}
   @media (prefers-reduced-motion: reduce){
     *,*::before,*::after{animation-duration:.01ms !important; transition-duration:.01ms !important}
   }
@@ -272,15 +304,38 @@
     <div class="drop" id="drop" role="button" tabindex="0"
          aria-label="Upload notes">
       <strong>Upload notes</strong>
-      <span>Drop a file here, or click to browse<br>PDF, TXT or Markdown</span>
+      <span>Drop a file here, or click to browse<br>PDF, DOCX, PPTX, TXT, Markdown or a photo of notes</span>
     </div>
-    <input id="file" type="file" accept=".pdf,.txt,.md" hidden>
+    <input id="file" type="file" accept=".pdf,.txt,.md,.docx,.pptx,.png,.jpg,.jpeg,.webp" hidden>
 
     <div class="or">or</div>
     <button class="ghost sample" onclick="loadSample()">Try the sample notes</button>
 
     <div id="docs"><p class="empty">No documents yet.</p></div>
     <p id="status"></p>
+
+    <div class="side-block">
+      <h2>YouTube lecture</h2>
+      <div class="row">
+        <input class="text-input" id="yt-url" type="url"
+               placeholder="Paste a YouTube link…">
+        <button class="ghost" onclick="addYouTube()">Add</button>
+      </div>
+    </div>
+
+    <div class="side-block">
+      <h2>Export</h2>
+      <div class="export-links">
+        <a href="/api/export?kind=flashcards">Flashcards (Anki)</a>
+        <a href="/api/export?kind=summary">Summary</a>
+        <a href="/api/export?kind=quiz">Quiz</a>
+      </div>
+    </div>
+
+    <div class="side-block" id="progress-block" hidden>
+      <h2>Progress</h2>
+      <div id="progress"></div>
+    </div>
   </aside>
 
   <section class="panel panel-pad">
@@ -289,6 +344,7 @@
       <button data-tab="summary" onclick="showTab('summary',this)">Summary</button>
       <button data-tab="cards" onclick="showTab('cards',this)">Flashcards</button>
       <button data-tab="quiz" onclick="showTab('quiz',this)">Quiz</button>
+      <button data-tab="mock" onclick="showTab('mock',this)">Mock test</button>
     </nav>
 
     <div id="tab-chat" class="tabpane">
@@ -298,6 +354,15 @@
           Add your notes on the left, then ask anything about them. I answer
           only from your material and cite the page each claim came from.
         </div>
+      </div>
+      <div class="row between" style="margin-bottom:14px">
+        <div class="modes" id="modes">
+          <button type="button" data-mode="standard" class="active">Standard</button>
+          <button type="button" data-mode="eli5">Simple</button>
+          <button type="button" data-mode="exam">Exam answer</button>
+          <button type="button" data-mode="oneliner">One-liner</button>
+        </div>
+        <button type="button" class="quiet" onclick="clearHistory()">Clear chat</button>
       </div>
       <form class="composer" onsubmit="ask(event)">
         <input id="q" type="text" autocomplete="off"
@@ -319,11 +384,28 @@
         <span id="cardcount"></span>
         <button class="ghost" onclick="moveCard(1)">Next</button>
       </div>
-      <p class="hint-line">Click the card to flip it.</p>
+      <div class="grades" id="grades" hidden>
+        <button class="ghost" onclick="gradeCard(1)">Again</button>
+        <button class="ghost" onclick="gradeCard(3)">Hard</button>
+        <button class="ghost" onclick="gradeCard(4)">Good</button>
+        <button class="ghost" onclick="gradeCard(5)">Easy</button>
+      </div>
+      <p class="hint-line" id="flash-hint">Click the card to flip it, then grade yourself — spaced repetition schedules the next review.</p>
     </div>
 
     <div id="tab-quiz" class="tabpane" hidden>
       <div id="quiz" class="muted">Upload notes, then open this tab.</div>
+    </div>
+
+    <div id="tab-mock" class="tabpane" hidden>
+      <div class="row between" style="margin-bottom:16px">
+        <span class="muted">Timed test from your notes. Answers are graded
+          at the end, with a per-topic breakdown.</span>
+        <span class="timer" id="mock-timer"></span>
+      </div>
+      <div id="mock">
+        <button onclick="startMock()">Start mock test</button>
+      </div>
     </div>
   </section>
 </main>
@@ -364,8 +446,10 @@ function renderDocs(stats){
   $('status').textContent = stats.total_chunks
     ? `${stats.total_chunks} chunks indexed · ${r.mode || ''}` +
       (r.embedder ? ` · ${r.embedder} (${r.embedding_dim}d, ${r.vector_backend})` : '') +
+      (r.reranker ? ` · re-ranker: ${r.reranker}` : '') +
       ` · ${stats.llm_enabled ? 'LLM answers' : 'extractive answers'}`
     : '';
+  renderProgress(stats.progress);
 }
 
 async function refresh(){ renderDocs(await api('/api/stats')); }
@@ -379,7 +463,7 @@ async function uploadFile(f){
   if(!f) return;
   try{
     let payload;
-    if(f.name.toLowerCase().endsWith('.pdf')){
+    if(/\.(pdf|docx|pptx|png|jpe?g|webp|bmp)$/i.test(f.name)){
       const buf = new Uint8Array(await f.arrayBuffer());
       let bin = '';
       for(let i = 0; i < buf.length; i += 0x8000)
@@ -407,7 +491,7 @@ fileInput.addEventListener('change', e => {
   drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
 drop.addEventListener('drop', e => uploadFile(e.dataTransfer.files[0]));
 
-function addMsg(text, cls, citations){
+function addMsg(text, cls, citations, confidence){
   const div = document.createElement('div');
   div.className = 'msg ' + cls;
   if(cls === 'bot'){
@@ -420,14 +504,29 @@ function addMsg(text, cls, citations){
     const el = document.createElement('div');
     el.className = 'cite';
     el.innerHTML = `<b>${esc(c.source)}</b> ` +
-      `<span class="scores">relevance ${c.score} · TF-IDF ${c.tfidf_score ?? '–'} · dense ${c.dense_score ?? '–'}</span><br>`;
+      `<span class="scores">relevance ${c.score} · TF-IDF ${c.tfidf_score ?? '–'} · dense ${c.dense_score ?? '–'}${c.rerank_score != null ? ' · re-rank ' + c.rerank_score : ''}</span><br>`;
     el.append(document.createTextNode(c.excerpt));
     div.append(el);
   });
+  if(confidence && confidence.level !== 'none'){
+    const chip = document.createElement('span');
+    chip.className = 'conf ' + confidence.level;
+    chip.textContent = `Confidence: ${confidence.level} (${Math.round(confidence.score * 100)}%) — ${confidence.note}`;
+    div.append(document.createElement('br'), chip);
+  }
   $('chat').append(div);
   div.scrollIntoView({behavior:'smooth', block:'end'});
   return div;
 }
+
+let answerMode = 'standard';
+document.querySelectorAll('#modes button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    answerMode = btn.dataset.mode;
+    document.querySelectorAll('#modes button')
+      .forEach(b => b.classList.toggle('active', b === btn));
+  });
+});
 
 async function ask(e){
   e.preventDefault();
@@ -437,12 +536,39 @@ async function ask(e){
   addMsg(q, 'you');
   const btn = $('ask-btn');
   btn.disabled = true;
-  const pending = addMsg('Searching your notes', 'bot');
+  const pending = addMsg('', 'bot');
   pending.classList.add('thinking');
+  const textNode = document.createTextNode('');
+  pending.append(textNode);
   try{
-    const r = await api('/api/ask', {question:q});
+    const response = await fetch('/api/ask/stream', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({question:q, mode:answerMode})});
+    if(!response.ok) throw new Error((await response.json()).error || 'Failed');
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '', final = null;
+    for(;;){
+      const {done, value} = await reader.read();
+      if(done) break;
+      buffer += decoder.decode(value, {stream:true});
+      let split;
+      while((split = buffer.indexOf('\n\n')) >= 0){
+        const block = buffer.slice(0, split);
+        buffer = buffer.slice(split + 2);
+        const event = (block.match(/^event: (.*)$/m) || [])[1];
+        const data = JSON.parse((block.match(/^data: (.*)$/m) || [])[1] || '{}');
+        if(event === 'token'){
+          pending.classList.remove('thinking');
+          textNode.textContent += data.text;
+          pending.scrollIntoView({behavior:'smooth', block:'end'});
+        }
+        if(event === 'done') final = data;
+      }
+    }
     pending.remove();
-    addMsg(r.answer, 'bot', r.citations);
+    addMsg(final ? final.answer : textNode.textContent, 'bot',
+           final ? final.citations : [], final ? final.confidence : null);
   }catch(err){
     pending.remove();
     addMsg(err.message, 'bot');
@@ -450,6 +576,51 @@ async function ask(e){
     btn.disabled = false;
     $('q').focus();
   }
+}
+
+async function clearHistory(){
+  await api('/api/history/clear', {});
+  $('chat').innerHTML = '';
+  addMsg('Chat cleared. Your library is untouched — ask away.', 'bot');
+}
+
+async function loadHistory(){
+  try{
+    const {history} = await api('/api/history');
+    if(history.length){
+      $('chat').innerHTML = '';
+      history.forEach(turn =>
+        addMsg(turn.content, turn.role === 'user' ? 'you' : 'bot'));
+    }
+  }catch(e){ /* history is best-effort */ }
+}
+
+async function addYouTube(){
+  const url = $('yt-url').value.trim();
+  if(!url) return;
+  try{
+    renderDocs(await api('/api/youtube', {url}));
+    $('yt-url').value = '';
+  }catch(err){ alert(err.message); }
+}
+
+function renderProgress(report){
+  const block = $('progress-block');
+  if(!report || !report.total_attempts){ block.hidden = true; return; }
+  block.hidden = false;
+  $('progress').innerHTML =
+    `<p class="muted" style="margin:0 0 12px">Overall accuracy ` +
+    `${Math.round(report.overall_accuracy * 100)}% over ${report.total_attempts} answers.</p>` +
+    report.topics.slice(0, 6).map(t => `
+      <div class="topic">
+        <div class="row"><span>${esc(t.topic)}</span>
+        <span class="muted">${t.correct}/${t.attempts}</span></div>
+        <div class="bar-track"><div class="bar-fill ${t.accuracy < 0.7 && t.attempts >= 2 ? 'weak' : ''}"
+          style="width:${Math.round(t.accuracy * 100)}%"></div></div>
+      </div>`).join('') +
+    (report.weak_topics.length
+      ? `<p class="muted">Revise first: ${report.weak_topics.map(t => esc(t.topic)).join(', ')}</p>`
+      : '');
 }
 
 let cards = [], cardIdx = 0, flipped = false;
@@ -463,7 +634,23 @@ function renderCard(){
   flash.innerHTML =
     `<div><span class="side">${flipped ? 'Answer' : 'Question'}</span>` +
     `${esc(flipped ? cards[cardIdx].back : cards[cardIdx].front)}</div>`;
-  $('cardcount').textContent = `${cardIdx + 1} of ${cards.length}`;
+  $('cardcount').textContent =
+    `${cardIdx + 1} of ${cards.length}` +
+    (cards[cardIdx].due ? ' · due now' : ` · next in ${cards[cardIdx].interval_days}d`);
+  $('grades').hidden = !flipped;
+}
+
+async function gradeCard(grade){
+  const card = cards[cardIdx];
+  try{
+    const {card: sched} = await api('/api/flashcards/review',
+      {card_id: card.id, grade});
+    card.interval_days = sched.interval_days;
+    card.due = false;
+    $('flash-hint').textContent =
+      `Scheduled — you'll see this card again in ${sched.interval_days} day${sched.interval_days === 1 ? '' : 's'}.`;
+    moveCard(1);
+  }catch(err){ alert(err.message); }
 }
 function flip(){
   flipped = !flipped;
@@ -483,7 +670,7 @@ function moveCard(d){
 async function showTab(name, btn){
   document.querySelectorAll('.tabs button')
     .forEach(b => b.classList.toggle('active', b === btn));
-  ['chat','summary','cards','quiz']
+  ['chat','summary','cards','quiz','mock']
     .forEach(t => $('tab-' + t).hidden = t !== name);
   try{
     if(name === 'summary'){
@@ -506,23 +693,98 @@ async function showTab(name, btn){
               <div class="q"><span>${i + 1}.</span>${esc(q.question)}</div>
               ${q.options.map(o =>
                 `<button class="opt" data-answer="${esc(q.answer)}"
+                         data-topic="${esc(q.topic || 'general')}"
                          onclick="check(this)">${esc(o)}</button>`).join('')}
+              <p class="muted" style="font-size:12.5px">Source: ${esc(q.source || '')}</p>
             </div>`).join('')
         : 'Upload notes first.';
     }
   }catch(err){ alert(err.message); }
 }
 
-function check(btn){
+async function check(btn){
   const answer = btn.dataset.answer;
   btn.parentElement.querySelectorAll('.opt').forEach(b => {
     b.disabled = true;
     if(b.textContent === answer) b.classList.add('right');
     else if(b === btn) b.classList.add('wrong');
   });
+  try{
+    renderProgress(await api('/api/quiz/result',
+      {topic: btn.dataset.topic, correct: btn.textContent === answer}));
+  }catch(e){ /* progress tracking is best-effort */ }
+}
+
+// -- mock test ---------------------------------------------------------------
+let mockQuestions = [], mockTimer = null, mockSecondsLeft = 0;
+
+async function startMock(){
+  try{
+    const data = await api('/api/mock?count=10&minutes=10');
+    mockQuestions = data.questions;
+    if(!mockQuestions.length){
+      $('mock').innerHTML = '<p class="muted">Upload notes first.</p>';
+      return;
+    }
+    mockSecondsLeft = data.minutes * 60;
+    $('mock').innerHTML = mockQuestions.map((q, i) => `
+      <div class="question">
+        <div class="q"><span>${i + 1}.</span>${esc(q.question)}</div>
+        ${q.options.map(o => `
+          <button class="opt" data-q="${i}" onclick="pickMock(this)">${esc(o)}</button>`).join('')}
+      </div>`).join('') +
+      '<button onclick="submitMock()">Submit test</button>';
+    clearInterval(mockTimer);
+    mockTimer = setInterval(() => {
+      mockSecondsLeft -= 1;
+      const m = Math.floor(mockSecondsLeft / 60), sec = mockSecondsLeft % 60;
+      $('mock-timer').textContent = `${m}:${String(sec).padStart(2, '0')}`;
+      if(mockSecondsLeft <= 0) submitMock();
+    }, 1000);
+  }catch(err){ alert(err.message); }
+}
+
+function pickMock(btn){
+  btn.parentElement.querySelectorAll('.opt')
+    .forEach(b => b.classList.remove('right'));
+  btn.classList.add('right');
+  btn.dataset.picked = '1';
+  btn.parentElement.querySelectorAll('.opt').forEach(b => {
+    if(b !== btn) delete b.dataset.picked;
+  });
+}
+
+async function submitMock(){
+  clearInterval(mockTimer);
+  $('mock-timer').textContent = '';
+  const answers = mockQuestions.map((q, i) => {
+    const picked = document.querySelector(`.opt[data-q="${i}"][data-picked="1"]`);
+    return picked ? picked.textContent : '';
+  });
+  try{
+    const report = await api('/api/mock/submit',
+      {questions: mockQuestions, answers});
+    renderProgress(report.progress);
+    $('mock').innerHTML = `
+      <div class="score-big">${report.score}/${report.total}</div>
+      <p class="muted">${report.percentage}% — ` +
+      (report.percentage >= 80 ? 'exam-ready on this material.'
+       : report.percentage >= 50 ? 'getting there; revise the topics below.'
+       : 'worth another pass through the notes.') + `</p>` +
+      report.by_topic.map(t => `
+        <div class="topic"><div class="row"><span>${esc(t.topic)}</span>
+        <span class="muted">${t.correct}/${t.attempts}</span></div>
+        <div class="bar-track"><div class="bar-fill ${t.correct < t.attempts ? 'weak' : ''}"
+          style="width:${Math.round(100 * t.correct / t.attempts)}%"></div></div></div>`).join('') +
+      report.results.filter(r => !r.correct).map(r => `
+        <div class="cite"><b>Missed:</b> ${esc(r.question)}<br>
+        Answer: <b>${esc(r.answer)}</b> · ${esc(r.source || '')}</div>`).join('') +
+      '<p style="margin-top:16px"><button onclick="startMock()">Retake</button></p>';
+  }catch(err){ alert(err.message); }
 }
 
 refresh();
+loadHistory();
 </script>
 </body>
 </html>
