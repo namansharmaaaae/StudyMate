@@ -3,187 +3,525 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>StudyMate — AI Study Assistant</title>
+<title>StudyMate</title>
 <style>
-  :root{--bg:#0f1220;--card:#1a1e33;--card2:#222845;--text:#eef0ff;--muted:#9aa3c7;
-        --accent:#7c6cff;--accent2:#2dd4bf;--border:#2c3358}
-  *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
-    background:radial-gradient(1000px 500px at 80% -10%,#2a2f5e,var(--bg));color:var(--text);min-height:100vh}
-  header{padding:28px 20px 8px;max-width:1080px;margin:auto}
-  h1{margin:0;font-size:30px} h1 span{color:var(--accent2)}
-  .sub{color:var(--muted);margin-top:6px}
-  main{max-width:1080px;margin:auto;padding:16px 20px 40px;display:grid;
-       grid-template-columns:320px 1fr;gap:16px}
-  @media(max-width:820px){main{grid-template-columns:1fr}}
-  .card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:18px}
-  .card h2{margin:0 0 12px;font-size:16px;letter-spacing:.02em}
-  button{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:10px 14px;
-         font-weight:600;cursor:pointer} button:hover{filter:brightness(1.12)}
-  button.ghost{background:var(--card2);color:var(--text);border:1px solid var(--border)}
-  button.small{padding:5px 9px;font-size:12px}
-  input[type=text]{flex:1;background:var(--card2);border:1px solid var(--border);color:var(--text);
-    border-radius:10px;padding:12px;font-size:15px}
-  .row{display:flex;gap:8px;flex-wrap:wrap}
-  .doc{display:flex;justify-content:space-between;align-items:center;gap:8px;
-       background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:9px 11px;margin-top:8px}
-  .doc small{color:var(--muted);display:block}
-  .msg{margin:12px 0;padding:13px 15px;border-radius:14px;line-height:1.55;white-space:pre-wrap}
-  .msg.you{background:#2a2f5e;margin-left:12%}
-  .msg.bot{background:var(--card2);margin-right:6%}
-  .cite{margin-top:10px;padding:9px 11px;border-left:3px solid var(--accent2);
-        background:rgba(45,212,191,.07);border-radius:0 8px 8px 0;font-size:13px;color:var(--muted)}
-  .cite b{color:var(--accent2)}
-  .tabs{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
-  .tabs button.active{background:var(--accent2);color:#06231f}
-  .flash{background:var(--card2);border:1px solid var(--border);border-radius:14px;
-         padding:22px;min-height:130px;display:flex;align-items:center;justify-content:center;
-         text-align:center;font-size:17px;cursor:pointer;line-height:1.5}
-  .opt{display:block;width:100%;text-align:left;margin-top:8px;background:var(--card2);
-       border:1px solid var(--border);color:var(--text)}
-  .opt.right{border-color:var(--accent2);background:rgba(45,212,191,.15)}
-  .opt.wrong{border-color:#f87171;background:rgba(248,113,113,.12)}
-  .pill{display:inline-block;background:var(--card2);border:1px solid var(--border);
-        border-radius:999px;padding:4px 10px;margin:3px;font-size:13px}
-  .muted{color:var(--muted)} .err{color:#fca5a5}
-  ul{line-height:1.65;padding-left:20px}
+  :root{
+    --bg:#fafafa; --surface:#ffffff; --surface-2:#f4f4f5;
+    --text:#18181b; --muted:#71717a; --faint:#a1a1aa;
+    --border:#e4e4e7; --border-strong:#d4d4d8;
+    --accent:#18181b; --accent-text:#ffffff;
+    --ok:#15803d; --ok-bg:#f0fdf4; --bad:#b91c1c; --bad-bg:#fef2f2;
+    --radius:14px;
+    --shadow:0 1px 2px rgba(0,0,0,.04), 0 8px 24px -12px rgba(0,0,0,.08);
+    --ease:cubic-bezier(.22,.61,.36,1);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#09090b; --surface:#101012; --surface-2:#18181b;
+      --text:#fafafa; --muted:#a1a1aa; --faint:#71717a;
+      --border:#232326; --border-strong:#2e2e33;
+      --accent:#fafafa; --accent-text:#09090b;
+      --ok:#4ade80; --ok-bg:rgba(74,222,128,.08);
+      --bad:#f87171; --bad-bg:rgba(248,113,113,.08);
+      --shadow:none;
+    }
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,
+      "Helvetica Neue",Arial,sans-serif;
+    font-size:15px; line-height:1.55;
+    -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+  }
+  ::selection{background:var(--text); color:var(--bg)}
+
+  /* ---------- top bar ---------- */
+  header{
+    position:sticky; top:0; z-index:10;
+    backdrop-filter:saturate(1.4) blur(12px);
+    background:color-mix(in srgb, var(--bg) 82%, transparent);
+    border-bottom:1px solid var(--border);
+  }
+  .bar{
+    max-width:1120px; margin:0 auto; padding:14px 24px;
+    display:flex; align-items:center; gap:12px;
+  }
+  .logo{
+    width:26px; height:26px; border-radius:7px; background:var(--accent);
+    color:var(--accent-text); display:grid; place-items:center;
+    font-size:13px; font-weight:650; letter-spacing:-.02em;
+  }
+  .wordmark{font-weight:620; letter-spacing:-.02em; font-size:16px}
+  .bar .spacer{flex:1}
+  .bar .hint{color:var(--faint); font-size:13px}
+  @media(max-width:640px){ .bar .hint{display:none} }
+
+  /* ---------- layout ---------- */
+  main{
+    max-width:1120px; margin:0 auto; padding:32px 24px 64px;
+    display:grid; grid-template-columns:300px minmax(0,1fr); gap:20px;
+    align-items:start;
+  }
+  @media(max-width:860px){ main{grid-template-columns:1fr; padding:20px 16px 48px} }
+  .panel{
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:var(--radius); box-shadow:var(--shadow);
+  }
+  .panel-pad{padding:20px}
+  h2{
+    margin:0 0 4px; font-size:13px; font-weight:600;
+    letter-spacing:.06em; text-transform:uppercase; color:var(--muted);
+  }
+  .lede{margin:0 0 18px; color:var(--muted); font-size:14px}
+
+  /* ---------- buttons & inputs ---------- */
+  button{
+    font:inherit; font-size:14px; font-weight:550; cursor:pointer;
+    border-radius:9px; padding:8px 14px; border:1px solid transparent;
+    background:var(--accent); color:var(--accent-text);
+    transition:opacity .18s var(--ease), background .18s var(--ease),
+      border-color .18s var(--ease), transform .12s var(--ease);
+  }
+  button:hover{opacity:.86}
+  button:active{transform:scale(.98)}
+  button:disabled{opacity:.45; cursor:default; transform:none}
+  button.ghost{background:transparent; color:var(--text); border-color:var(--border)}
+  button.ghost:hover{background:var(--surface-2); opacity:1}
+  button.quiet{
+    background:transparent; color:var(--muted); padding:4px 8px; font-size:13px;
+  }
+  button.quiet:hover{color:var(--text); background:var(--surface-2); opacity:1}
+  :focus-visible{outline:2px solid var(--text); outline-offset:2px}
+
+  /* ---------- upload ---------- */
+  .drop{
+    border:1.5px dashed var(--border-strong); border-radius:12px;
+    padding:22px 16px; text-align:center; cursor:pointer;
+    transition:border-color .18s var(--ease), background .18s var(--ease);
+  }
+  .drop:hover,.drop.over{border-color:var(--text); background:var(--surface-2)}
+  .drop strong{display:block; font-weight:600; font-size:14px}
+  .drop span{color:var(--muted); font-size:13px}
+  .or{
+    display:flex; align-items:center; gap:10px; margin:14px 0;
+    color:var(--faint); font-size:12px;
+  }
+  .or::before,.or::after{content:""; flex:1; height:1px; background:var(--border)}
+  .sample{width:100%}
+
+  .doc{
+    display:flex; align-items:center; gap:10px; margin-top:10px;
+    padding:11px 12px; border:1px solid var(--border); border-radius:11px;
+    animation:rise .35s var(--ease) both;
+  }
+  .doc .meta{min-width:0; flex:1}
+  .doc .name{
+    font-weight:550; font-size:14px; white-space:nowrap;
+    overflow:hidden; text-overflow:ellipsis;
+  }
+  .doc small{color:var(--muted); font-size:12.5px}
+  .empty{color:var(--faint); font-size:14px; margin:16px 0 0}
+  #status{
+    margin:16px 0 0; padding-top:14px; border-top:1px solid var(--border);
+    color:var(--muted); font-size:12.5px; line-height:1.7; word-break:break-word;
+  }
+  #status:empty{display:none}
+
+  /* ---------- tabs ---------- */
+  .tabs{
+    display:inline-flex; gap:2px; padding:3px; margin-bottom:20px;
+    background:var(--surface-2); border:1px solid var(--border);
+    border-radius:11px;
+  }
+  .tabs button{
+    background:transparent; color:var(--muted); border:0;
+    padding:6px 14px; border-radius:8px; font-weight:550;
+  }
+  .tabs button:hover{color:var(--text); opacity:1}
+  .tabs button.active{
+    background:var(--surface); color:var(--text);
+    box-shadow:0 1px 3px rgba(0,0,0,.08);
+  }
+  .tabpane{animation:fade .3s var(--ease) both}
+
+  /* ---------- chat ---------- */
+  #chat{display:flex; flex-direction:column; gap:18px; margin-bottom:20px}
+  .msg{max-width:88%; animation:rise .35s var(--ease) both; white-space:pre-wrap}
+  .msg.you{
+    align-self:flex-end; background:var(--surface-2);
+    border:1px solid var(--border); border-radius:16px 16px 4px 16px;
+    padding:10px 14px;
+  }
+  .msg.bot{align-self:flex-start; padding:2px 0}
+  .msg.bot .who{
+    font-size:12px; font-weight:600; letter-spacing:.05em;
+    text-transform:uppercase; color:var(--faint); margin-bottom:5px;
+  }
+  .cite{
+    margin-top:12px; padding:10px 12px; font-size:13px; color:var(--muted);
+    border-left:2px solid var(--border-strong); background:var(--surface-2);
+    border-radius:0 9px 9px 0; white-space:normal;
+  }
+  .cite b{color:var(--text); font-weight:600}
+  .cite .scores{color:var(--faint); font-variant-numeric:tabular-nums}
+  .thinking{color:var(--muted)}
+  .thinking::after{
+    content:""; display:inline-block; width:5px; height:5px; margin-left:6px;
+    border-radius:50%; background:var(--muted); vertical-align:middle;
+    animation:pulse 1s var(--ease) infinite alternate;
+  }
+  @keyframes pulse{from{opacity:.25; transform:scale(.8)} to{opacity:1; transform:scale(1.15)}}
+  @keyframes rise{from{opacity:0; transform:translateY(6px)} to{opacity:1; transform:none}}
+  @keyframes fade{from{opacity:0} to{opacity:1}}
+
+  .composer{
+    display:flex; gap:8px; align-items:center;
+    border:1px solid var(--border-strong); border-radius:13px;
+    padding:5px 5px 5px 16px; background:var(--surface);
+    transition:border-color .18s var(--ease), box-shadow .18s var(--ease);
+  }
+  .composer:focus-within{
+    border-color:var(--text);
+    box-shadow:0 0 0 3px color-mix(in srgb, var(--text) 8%, transparent);
+  }
+  .composer input{
+    flex:1; min-width:0; border:0; background:transparent; color:var(--text);
+    font:inherit; font-size:15px; padding:8px 0; outline:none;
+  }
+  .composer input::placeholder{color:var(--faint)}
+  .composer button{border-radius:9px; padding:8px 16px}
+
+  /* ---------- summary / flashcards / quiz ---------- */
+  #summary ul{margin:0; padding-left:18px; display:grid; gap:9px}
+  #summary h3{
+    margin:22px 0 10px; font-size:13px; font-weight:600;
+    letter-spacing:.06em; text-transform:uppercase; color:var(--muted);
+  }
+  .pill{
+    display:inline-block; margin:0 6px 6px 0; padding:4px 11px;
+    border:1px solid var(--border); border-radius:999px;
+    font-size:13px; color:var(--muted); background:var(--surface);
+    transition:border-color .18s var(--ease), color .18s var(--ease);
+  }
+  .pill:hover{border-color:var(--text); color:var(--text)}
+
+  .flash-wrap{perspective:1200px}
+  .flash{
+    min-height:190px; display:grid; place-items:center; text-align:center;
+    padding:32px; border:1px solid var(--border); border-radius:var(--radius);
+    background:var(--surface); cursor:pointer; font-size:17px; line-height:1.6;
+    transition:border-color .18s var(--ease), transform .45s var(--ease);
+    transform-style:preserve-3d; user-select:none;
+  }
+  .flash:hover{border-color:var(--border-strong)}
+  .flash.flip{transform:rotateX(360deg)}
+  .flash .side{
+    display:block; font-size:11px; font-weight:600; letter-spacing:.08em;
+    text-transform:uppercase; color:var(--faint); margin-bottom:12px;
+  }
+  .card-nav{
+    display:flex; align-items:center; justify-content:center; gap:14px;
+    margin-top:14px; color:var(--muted); font-size:13.5px;
+    font-variant-numeric:tabular-nums;
+  }
+  .hint-line{text-align:center; color:var(--faint); font-size:13px; margin-top:8px}
+
+  .question{margin-bottom:26px; animation:rise .35s var(--ease) both}
+  .question .q{font-weight:550; margin-bottom:10px}
+  .question .q span{color:var(--faint); font-weight:500; margin-right:6px}
+  .opt{
+    display:block; width:100%; text-align:left; margin-top:7px;
+    background:var(--surface); color:var(--text);
+    border:1px solid var(--border); border-radius:10px; padding:10px 14px;
+    font-weight:450;
+  }
+  .opt:hover:not(:disabled){border-color:var(--text); opacity:1; background:var(--surface)}
+  .opt.right{border-color:var(--ok); background:var(--ok-bg); color:var(--text)}
+  .opt.wrong{border-color:var(--bad); background:var(--bad-bg); color:var(--text)}
+  .opt:disabled{opacity:1; cursor:default}
+  .muted{color:var(--muted)}
+
+  footer{
+    max-width:1120px; margin:0 auto; padding:0 24px 36px;
+    color:var(--faint); font-size:13px;
+    display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap;
+  }
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{animation-duration:.01ms !important; transition-duration:.01ms !important}
+  }
 </style>
 </head>
 <body>
+
 <header>
-  <h1>Study<span>Mate</span></h1>
-  <div class="sub">A RAG study assistant — upload your notes, ask questions, get answers with citations, flashcards and quizzes.</div>
+  <div class="bar">
+    <div class="logo">S</div>
+    <div class="wordmark">StudyMate</div>
+    <div class="spacer"></div>
+    <div class="hint">Answers grounded in your notes, with citations</div>
+  </div>
 </header>
+
 <main>
-  <section class="card">
-    <h2>📚 Your notes</h2>
-    <div class="row">
-      <button onclick="document.getElementById('file').click()">Upload notes</button>
-      <button class="ghost" onclick="loadSample()">Try sample notes</button>
+  <aside class="panel panel-pad">
+    <h2>Library</h2>
+    <p class="lede">Add notes or a PDF. Everything is processed locally.</p>
+
+    <div class="drop" id="drop" role="button" tabindex="0"
+         aria-label="Upload notes">
+      <strong>Upload notes</strong>
+      <span>Drop a file here, or click to browse<br>PDF, TXT or Markdown</span>
     </div>
     <input id="file" type="file" accept=".pdf,.txt,.md" hidden>
-    <p class="muted" style="font-size:13px">PDF, TXT or Markdown. Files are processed locally by this app.</p>
-    <div id="docs"><p class="muted">No documents yet.</p></div>
-    <p id="status" class="muted" style="font-size:13px"></p>
-  </section>
 
-  <section class="card">
-    <div class="tabs">
-      <button data-tab="chat" class="active" onclick="showTab('chat',this)">💬 Ask</button>
-      <button data-tab="summary" onclick="showTab('summary',this)">📝 Summary</button>
-      <button data-tab="cards" onclick="showTab('cards',this)">🃏 Flashcards</button>
-      <button data-tab="quiz" onclick="showTab('quiz',this)">🎯 Quiz</button>
-    </div>
+    <div class="or">or</div>
+    <button class="ghost sample" onclick="loadSample()">Try the sample notes</button>
 
-    <div id="tab-chat">
-      <div id="chat"><div class="msg bot">Hi! Add your notes on the left — or tap “Try sample notes” — then ask me anything about them. I’ll answer only from your material and cite the page.</div></div>
-      <form class="row" onsubmit="ask(event)">
-        <input id="q" type="text" placeholder="e.g. What is RAG and why does it reduce hallucinations?" autocomplete="off">
-        <button type="submit">Ask</button>
+    <div id="docs"><p class="empty">No documents yet.</p></div>
+    <p id="status"></p>
+  </aside>
+
+  <section class="panel panel-pad">
+    <nav class="tabs" aria-label="Study tools">
+      <button data-tab="chat" class="active" onclick="showTab('chat',this)">Ask</button>
+      <button data-tab="summary" onclick="showTab('summary',this)">Summary</button>
+      <button data-tab="cards" onclick="showTab('cards',this)">Flashcards</button>
+      <button data-tab="quiz" onclick="showTab('quiz',this)">Quiz</button>
+    </nav>
+
+    <div id="tab-chat" class="tabpane">
+      <div id="chat">
+        <div class="msg bot">
+          <div class="who">StudyMate</div>
+          Add your notes on the left, then ask anything about them. I answer
+          only from your material and cite the page each claim came from.
+        </div>
+      </div>
+      <form class="composer" onsubmit="ask(event)">
+        <input id="q" type="text" autocomplete="off"
+               placeholder="Ask a question about your notes…">
+        <button type="submit" id="ask-btn">Ask</button>
       </form>
     </div>
 
-    <div id="tab-summary" hidden><div id="summary" class="muted">Upload notes, then open this tab.</div></div>
-
-    <div id="tab-cards" hidden>
-      <div class="flash" id="flash" onclick="flip()">Upload notes, then open this tab.</div>
-      <div class="row" style="margin-top:10px;justify-content:center">
-        <button class="ghost" onclick="moveCard(-1)">← Prev</button>
-        <span id="cardcount" class="muted" style="align-self:center"></span>
-        <button class="ghost" onclick="moveCard(1)">Next →</button>
-      </div>
-      <p class="muted" style="text-align:center;font-size:13px">Tap the card to flip it.</p>
+    <div id="tab-summary" class="tabpane" hidden>
+      <div id="summary" class="muted">Upload notes, then open this tab.</div>
     </div>
 
-    <div id="tab-quiz" hidden><div id="quiz" class="muted">Upload notes, then open this tab.</div></div>
+    <div id="tab-cards" class="tabpane" hidden>
+      <div class="flash-wrap">
+        <div class="flash" id="flash" onclick="flip()">Upload notes, then open this tab.</div>
+      </div>
+      <div class="card-nav">
+        <button class="ghost" onclick="moveCard(-1)">Previous</button>
+        <span id="cardcount"></span>
+        <button class="ghost" onclick="moveCard(1)">Next</button>
+      </div>
+      <p class="hint-line">Click the card to flip it.</p>
+    </div>
+
+    <div id="tab-quiz" class="tabpane" hidden>
+      <div id="quiz" class="muted">Upload notes, then open this tab.</div>
+    </div>
   </section>
 </main>
+
+<footer>
+  <span>Hybrid retrieval · TF-IDF + embeddings in FAISS</span>
+  <span>Your files never leave this machine.</span>
+</footer>
+
 <script>
 const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g,
+  c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
 async function api(path, body){
-  const r = await fetch(path, body ? {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)} : {});
+  const r = await fetch(path, body
+    ? {method:'POST', headers:{'Content-Type':'application/json'},
+       body:JSON.stringify(body)}
+    : {});
   const data = await r.json();
   if(!r.ok) throw new Error(data.error || 'Something went wrong');
   return data;
 }
+
 function renderDocs(stats){
-  $('docs').innerHTML = stats.documents.length ? stats.documents.map(d =>
-    `<div class="doc"><div><b>${d.name}</b><small>${d.pages} page(s) · ${d.chunks} chunks · ${d.words} words</small></div>
-     <button class="ghost small" onclick="removeDoc('${d.id}')">Remove</button></div>`).join('')
-    : '<p class="muted">No documents yet.</p>';
+  $('docs').innerHTML = stats.documents.length
+    ? stats.documents.map(d => `
+        <div class="doc">
+          <div class="meta">
+            <div class="name" title="${esc(d.name)}">${esc(d.name)}</div>
+            <small>${d.pages} page${d.pages === 1 ? '' : 's'} · ${d.chunks} chunks · ${d.words.toLocaleString()} words</small>
+          </div>
+          <button class="quiet" onclick="removeDoc('${d.id}')">Remove</button>
+        </div>`).join('')
+    : '<p class="empty">No documents yet.</p>';
+
   const r = stats.retrieval || {};
   $('status').textContent = stats.total_chunks
-    ? `Indexed ${stats.total_chunks} chunks · retrieval: ${r.mode || ''}` +
-      (r.embedder ? ` · embeddings: ${r.embedder} (${r.embedding_dim}d, ${r.vector_backend})` : '') +
-      ` · answers: ${stats.llm_enabled ? 'LLM-generated' : 'extractive'}` : '';
+    ? `${stats.total_chunks} chunks indexed · ${r.mode || ''}` +
+      (r.embedder ? ` · ${r.embedder} (${r.embedding_dim}d, ${r.vector_backend})` : '') +
+      ` · ${stats.llm_enabled ? 'LLM answers' : 'extractive answers'}`
+    : '';
 }
+
 async function refresh(){ renderDocs(await api('/api/stats')); }
-async function loadSample(){ try{ renderDocs(await api('/api/sample',{})); }catch(e){ alert(e.message); } }
-async function removeDoc(id){ renderDocs(await api('/api/remove',{id})); }
-$('file').addEventListener('change', async e => {
-  const f = e.target.files[0]; if(!f) return;
+async function loadSample(){
+  try{ renderDocs(await api('/api/sample', {})); }
+  catch(e){ alert(e.message); }
+}
+async function removeDoc(id){ renderDocs(await api('/api/remove', {id})); }
+
+async function uploadFile(f){
+  if(!f) return;
   try{
     let payload;
     if(f.name.toLowerCase().endsWith('.pdf')){
       const buf = new Uint8Array(await f.arrayBuffer());
-      let bin=''; buf.forEach(b=>bin+=String.fromCharCode(b));
+      let bin = '';
+      for(let i = 0; i < buf.length; i += 0x8000)
+        bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
       payload = {name:f.name, data_base64:btoa(bin)};
-    } else payload = {name:f.name, text: await f.text()};
+    } else {
+      payload = {name:f.name, text: await f.text()};
+    }
     renderDocs(await api('/api/upload', payload));
   }catch(err){ alert(err.message); }
-  e.target.value='';
+}
+
+const drop = $('drop'), fileInput = $('file');
+drop.addEventListener('click', () => fileInput.click());
+drop.addEventListener('keydown', e => {
+  if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); fileInput.click(); }
 });
+fileInput.addEventListener('change', e => {
+  uploadFile(e.target.files[0]);
+  e.target.value = '';
+});
+['dragenter','dragover'].forEach(ev =>
+  drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave','drop'].forEach(ev =>
+  drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => uploadFile(e.dataTransfer.files[0]));
+
 function addMsg(text, cls, citations){
-  const div=document.createElement('div'); div.className='msg '+cls; div.textContent=text;
-  (citations||[]).forEach(c=>{
-    const el=document.createElement('div'); el.className='cite';
-    el.innerHTML=`<b>${c.source}</b> · relevance ${c.score} (TF-IDF ${c.tfidf_score ?? '–'} · dense ${c.dense_score ?? '–'})<br>`;
-    el.append(document.createTextNode(c.excerpt)); div.append(el);
+  const div = document.createElement('div');
+  div.className = 'msg ' + cls;
+  if(cls === 'bot'){
+    const who = document.createElement('div');
+    who.className = 'who'; who.textContent = 'StudyMate';
+    div.append(who);
+  }
+  div.append(document.createTextNode(text));
+  (citations || []).forEach(c => {
+    const el = document.createElement('div');
+    el.className = 'cite';
+    el.innerHTML = `<b>${esc(c.source)}</b> ` +
+      `<span class="scores">relevance ${c.score} · TF-IDF ${c.tfidf_score ?? '–'} · dense ${c.dense_score ?? '–'}</span><br>`;
+    el.append(document.createTextNode(c.excerpt));
+    div.append(el);
   });
-  $('chat').append(div); div.scrollIntoView({behavior:'smooth',block:'end'});
+  $('chat').append(div);
+  div.scrollIntoView({behavior:'smooth', block:'end'});
+  return div;
 }
+
 async function ask(e){
-  e.preventDefault(); const q=$('q').value.trim(); if(!q) return;
-  $('q').value=''; addMsg(q,'you');
-  try{ const r=await api('/api/ask',{question:q}); addMsg(r.answer,'bot',r.citations); }
-  catch(err){ addMsg(err.message,'bot'); }
-}
-let cards=[], cardIdx=0, flipped=false;
-function renderCard(){
-  if(!cards.length){ $('flash').textContent='No flashcards could be generated yet.'; $('cardcount').textContent=''; return; }
-  $('flash').textContent = flipped ? cards[cardIdx].back : cards[cardIdx].front;
-  $('cardcount').textContent = `${cardIdx+1} / ${cards.length}`;
-}
-function flip(){ flipped=!flipped; renderCard(); }
-function moveCard(d){ if(cards.length){ cardIdx=(cardIdx+d+cards.length)%cards.length; flipped=false; renderCard(); } }
-async function showTab(name, btn){
-  document.querySelectorAll('.tabs button').forEach(b=>b.classList.remove('active'));
-  btn.classList.add('active');
-  ['chat','summary','cards','quiz'].forEach(t=>$('tab-'+t).hidden = t!==name);
+  e.preventDefault();
+  const q = $('q').value.trim();
+  if(!q) return;
+  $('q').value = '';
+  addMsg(q, 'you');
+  const btn = $('ask-btn');
+  btn.disabled = true;
+  const pending = addMsg('Searching your notes', 'bot');
+  pending.classList.add('thinking');
   try{
-    if(name==='summary'){
-      const s=await api('/api/summary');
+    const r = await api('/api/ask', {question:q});
+    pending.remove();
+    addMsg(r.answer, 'bot', r.citations);
+  }catch(err){
+    pending.remove();
+    addMsg(err.message, 'bot');
+  }finally{
+    btn.disabled = false;
+    $('q').focus();
+  }
+}
+
+let cards = [], cardIdx = 0, flipped = false;
+function renderCard(){
+  const flash = $('flash');
+  if(!cards.length){
+    flash.textContent = 'No flashcards could be generated yet.';
+    $('cardcount').textContent = '';
+    return;
+  }
+  flash.innerHTML =
+    `<div><span class="side">${flipped ? 'Answer' : 'Question'}</span>` +
+    `${esc(flipped ? cards[cardIdx].back : cards[cardIdx].front)}</div>`;
+  $('cardcount').textContent = `${cardIdx + 1} of ${cards.length}`;
+}
+function flip(){
+  flipped = !flipped;
+  const flash = $('flash');
+  flash.classList.remove('flip');
+  void flash.offsetWidth;           // restart the animation
+  flash.classList.add('flip');
+  renderCard();
+}
+function moveCard(d){
+  if(!cards.length) return;
+  cardIdx = (cardIdx + d + cards.length) % cards.length;
+  flipped = false;
+  renderCard();
+}
+
+async function showTab(name, btn){
+  document.querySelectorAll('.tabs button')
+    .forEach(b => b.classList.toggle('active', b === btn));
+  ['chat','summary','cards','quiz']
+    .forEach(t => $('tab-' + t).hidden = t !== name);
+  try{
+    if(name === 'summary'){
+      const s = await api('/api/summary');
       $('summary').innerHTML = s.points.length
-        ? '<ul>'+s.points.map(p=>`<li>${p}</li>`).join('')+'</ul><h3>Key terms</h3>'+
-          s.key_terms.map(t=>`<span class="pill">${t}</span>`).join('')
+        ? '<ul>' + s.points.map(p => `<li>${esc(p)}</li>`).join('') + '</ul>' +
+          '<h3>Key terms</h3>' +
+          s.key_terms.map(t => `<span class="pill">${esc(t)}</span>`).join('')
         : 'Upload notes first.';
     }
-    if(name==='cards'){ cards=(await api('/api/flashcards')).cards; cardIdx=0; flipped=false; renderCard(); }
-    if(name==='quiz'){
-      const qs=(await api('/api/quiz')).questions;
-      $('quiz').innerHTML = qs.length ? qs.map((q,i)=>
-        `<div style="margin-bottom:18px"><b>Q${i+1}.</b> ${q.question}`+
-        q.options.map(o=>`<button class="opt" onclick="check(this,'${o.replace(/'/g,"\\'")}','${q.answer.replace(/'/g,"\\'")}')">${o}</button>`).join('')+'</div>').join('')
+    if(name === 'cards'){
+      cards = (await api('/api/flashcards')).cards;
+      cardIdx = 0; flipped = false; renderCard();
+    }
+    if(name === 'quiz'){
+      const qs = (await api('/api/quiz')).questions;
+      $('quiz').innerHTML = qs.length
+        ? qs.map((q, i) => `
+            <div class="question">
+              <div class="q"><span>${i + 1}.</span>${esc(q.question)}</div>
+              ${q.options.map(o =>
+                `<button class="opt" data-answer="${esc(q.answer)}"
+                         onclick="check(this)">${esc(o)}</button>`).join('')}
+            </div>`).join('')
         : 'Upload notes first.';
     }
   }catch(err){ alert(err.message); }
 }
-function check(btn, picked, answer){
-  btn.parentElement.querySelectorAll('.opt').forEach(b=>{
-    b.disabled=true;
-    if(b.textContent===answer) b.classList.add('right');
-    else if(b===btn) b.classList.add('wrong');
+
+function check(btn){
+  const answer = btn.dataset.answer;
+  btn.parentElement.querySelectorAll('.opt').forEach(b => {
+    b.disabled = true;
+    if(b.textContent === answer) b.classList.add('right');
+    else if(b === btn) b.classList.add('wrong');
   });
 }
+
 refresh();
 </script>
 </body>
