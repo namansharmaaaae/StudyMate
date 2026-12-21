@@ -312,6 +312,9 @@ class StudyAssistant:
         r"what (is|are) the (document|transcript|video|lecture|notes?|"
         r"file|pdf) (about|saying)|what('s| is) in (my|the|this)|"
         r"what (do |did )?you find|tell me about (this|the|my)|"
+        r"what('s| is) inside|what (does|do) (it|this|the \w+) (contain|cover)|"
+        r"(contents?|topics?) (of|in|covered)|what topics|"
+        r"tell me what('s| is)|"
         r"explain (this|the) (document|transcript|video|lecture|notes?|file)|"
         r"सारांश|समझाओ|बताओ)\b", re.IGNORECASE)
     _GREETING = re.compile(
@@ -406,9 +409,34 @@ class StudyAssistant:
             hits[0][2]["tfidf"] >= 0.05
             or hits[0][2]["dense"] >= getattr(self.index.embedder, "dense_threshold", 0.30))
         if not confident:
+            # Generic questions with almost no content words ("what's
+            # inside it?") are really whole-document questions that
+            # slipped past the intent regex — answer with the summary
+            # instead of a dead end.
+            if len(tokenize(question)) <= 3:
+                summary = self.summary(lang=lang, source_id=source_id)
+                if summary["points"]:
+                    names = ", ".join(
+                        d.name for d in self.documents.values()
+                        if not source_id or d.doc_id == source_id)
+                    return {
+                        "answer": f"Here's what's inside {names}:\n"
+                                  + "\n".join(f"• {p}"
+                                              for p in summary["points"])
+                                  + ("\nKey terms: " + ", ".join(
+                                      summary["key_terms"][:8])
+                                     if summary["key_terms"] else ""),
+                        "citations": [], "mode": "summary-fallback",
+                        "confidence": {"score": 0.8, "level": "medium",
+                                       "note": "Whole-document summary."},
+                        "answer_mode": mode, "lang": lang,
+                        "source_id": source_id,
+                        "translated": summary["translated"],
+                        "rewritten_query": None}
             return {
-                "answer": "I couldn't find that in your notes. Try rephrasing, "
-                          "or check whether the right document is uploaded.",
+                "answer": "I couldn't find that in your notes. Try rephrasing "
+                          "with a keyword from the document, or ask me for "
+                          "a summary of it.",
                 "citations": [],
                 "mode": "no-match",
                 "confidence": {"score": 0.0, "level": "none",

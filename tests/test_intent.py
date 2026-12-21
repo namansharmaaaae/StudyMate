@@ -24,6 +24,11 @@ class TestIntentAnswers(unittest.TestCase):
             self.assertEqual(result["mode"], "summary-intent", q)
             self.assertIn("transcription", result["answer"].lower())
 
+    def test_whats_inside_it(self):
+        result = self.assistant.ask("Can you tell me what's inside it?")
+        self.assertIn(result["mode"], ("summary-intent", "summary-fallback"))
+        self.assertIn("transcription", result["answer"].lower())
+
     def test_greeting_confirms_reading(self):
         result = self.assistant.ask("Hi, so can you read? Can you?")
         self.assertEqual(result["mode"], "greeting")
