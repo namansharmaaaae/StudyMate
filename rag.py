@@ -301,6 +301,61 @@ class StudyAssistant:
         context_terms = " ".join(key_terms(previous[-1], limit=6))
         return f"{previous[-1]} {context_terms} {question}".strip()
 
+    # Questions about the material as a whole ("summarise this",
+    # "what's in my notes?") have no keywords to retrieve with, so
+    # they are answered from the summary/key-terms machinery instead
+    # of failing the retrieval confidence check.
+    _SUMMARY_INTENT = re.compile(
+        r"\b(summar\w*|overview|gist|main points?|key points?|"
+        r"what (is|are) (this|it)( (document|transcript|video|lecture|"
+        r"notes?|file|pdf))? (about|saying)|"
+        r"what (is|are) the (document|transcript|video|lecture|notes?|"
+        r"file|pdf) (about|saying)|what('s| is) in (my|the|this)|"
+        r"what (do |did )?you find|tell me about (this|the|my)|"
+        r"explain (this|the) (document|transcript|video|lecture|notes?|file)|"
+        r"सारांश|समझाओ|बताओ)\b", re.IGNORECASE)
+    _GREETING = re.compile(
+        r"^\s*(hi|hello|hey|namaste|नमस्ते)\b[^?]*$|"
+        r"\b(can you (read|hear|see)|are you there)\b", re.IGNORECASE)
+
+    def _intent_answer(self, question: str, lang: str,
+                       source_id: str | None, mode: str) -> dict | None:
+        import translate as tr
+
+        docs = [d for d in self.documents.values()
+                if not source_id or d.doc_id == source_id]
+        if not docs:
+            return None
+        names = ", ".join(d.name for d in docs)
+        if self._GREETING.search(question) and len(question.split()) <= 8:
+            answer = (f"Yes — I can read {names} "
+                      f"({sum(len(d.chunks) for d in docs)} chunks indexed). "
+                      "Ask me anything about it, or ask for a summary.")
+            kind = "greeting"
+        elif self._SUMMARY_INTENT.search(question):
+            summary = self.summary(lang="original", source_id=source_id)
+            if not summary["points"]:
+                return None
+            points = summary["points"][:3] if mode == "oneliner" \
+                else summary["points"]
+            answer = (f"Here's the gist of {names}:\n"
+                      + "\n".join(f"• {p}" for p in points))
+            if summary["key_terms"]:
+                answer += ("\nKey terms: "
+                           + ", ".join(summary["key_terms"][:8]))
+            kind = "summary-intent"
+        else:
+            return None
+        translated = False
+        if lang and lang != "original":
+            answer, translated = tr.translate(answer, lang)
+        return {"answer": answer, "citations": [], "mode": kind,
+                "confidence": {"score": 1.0, "level": "high",
+                               "note": "Answered from the whole document."},
+                "answer_mode": mode, "lang": lang,
+                "source_id": source_id, "translated": translated,
+                "rewritten_query": None}
+
     def ask(self, question: str, top_k: int = 4,
             history: list[dict] | None = None, mode: str = "standard",
             lang: str = "original", source_id: str | None = None) -> dict:
@@ -313,6 +368,10 @@ class StudyAssistant:
             return {"answer": "Add some notes first, then ask me anything about them.",
                     "citations": [], "mode": "empty", "confidence": None,
                     "answer_mode": mode}
+        intent = self._intent_answer(question, lang=lang,
+                                     source_id=source_id, mode=mode)
+        if intent is not None:
+            return intent
         search_query = self.rewrite_query(question, history)
         # Cross-language questions: a Hindi question over English notes
         # (or the reverse) retrieves far better translated to English,
