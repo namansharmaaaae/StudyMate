@@ -316,6 +316,49 @@
   .topnav a.active{color:var(--text);background:var(--surface-2)}
   @media(max-width:760px){.topnav{display:none}}
   .view{animation:viewin .45s var(--ease) both}
+  /* auth */
+  .auth-wrap{max-width:400px;margin:0 auto;padding:72px 24px 64px}
+  .auth-card{background:var(--surface);border:1px solid var(--border);
+    border-radius:16px;box-shadow:var(--shadow);padding:32px 28px}
+  .auth-card h1{font-size:26px;letter-spacing:-.025em;margin:0 0 6px;font-weight:660}
+  .auth-card .lede{margin-bottom:22px}
+  .auth-tabs{display:flex;gap:2px;padding:3px;margin-bottom:20px;
+    background:var(--surface-2);border:1px solid var(--border);border-radius:11px}
+  .auth-tabs button{flex:1;background:transparent;color:var(--muted);border:0;
+    padding:7px 10px;border-radius:8px}
+  .auth-tabs button.active{background:var(--surface);color:var(--text);
+    box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .field{display:block;margin-bottom:14px}
+  .field span{display:block;font-size:13px;font-weight:550;color:var(--muted);
+    margin-bottom:6px}
+  .field input{width:100%;border:1px solid var(--border-strong);border-radius:10px;
+    padding:10px 12px;background:var(--surface);color:var(--text);
+    font:inherit;font-size:15px;outline:none;
+    transition:border-color .18s var(--ease),box-shadow .18s var(--ease)}
+  .field input:focus{border-color:var(--text);
+    box-shadow:0 0 0 3px color-mix(in srgb, var(--text) 8%, transparent)}
+  .auth-submit{width:100%;padding:12px;border-radius:11px;font-size:15px}
+  .auth-error{display:none;margin:0 0 14px;padding:10px 12px;font-size:13.5px;
+    color:var(--bad);background:var(--bad-bg);border:1px solid var(--bad);
+    border-radius:10px}
+  .auth-error.show{display:block}
+  .google-btn{display:flex;align-items:center;justify-content:center;gap:10px;
+    width:100%;padding:11px;border-radius:11px;font-size:15px;font-weight:550;
+    color:var(--text);background:var(--surface);
+    border:1px solid var(--border-strong);text-decoration:none;
+    transition:background .18s var(--ease),border-color .18s var(--ease)}
+  .google-btn:hover{background:var(--surface-2);border-color:var(--text)}
+  .google-btn svg{width:18px;height:18px}
+  .auth-note{margin:18px 0 0;text-align:center;color:var(--faint);font-size:13px}
+  /* profile chip */
+  .profile{display:flex;align-items:center;gap:9px;margin-left:14px}
+  .avatar{width:28px;height:28px;border-radius:50%;background:var(--accent);
+    color:var(--accent-text);display:grid;place-items:center;
+    font-size:13px;font-weight:650}
+  .profile .who{line-height:1.25}
+  .profile .who b{display:block;font-size:13.5px;font-weight:600}
+  .profile .who span{display:block;font-size:12px;color:var(--faint)}
+  @media(max-width:760px){.profile .who{display:none}}
   @keyframes viewin{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
   /* landing */
   .hero{max-width:1120px;margin:0 auto;padding:84px 24px 40px}
@@ -414,9 +457,59 @@
       </div>
     </div>
     <div class="hint">Answers grounded in your notes, with citations</div>
+    <div class="profile" id="profile" hidden>
+      <div class="avatar" id="profile-avatar">S</div>
+      <div class="who"><b id="profile-name"></b><span id="profile-email"></span></div>
+      <button type="button" class="quiet" onclick="logout()">Log out</button>
+    </div>
   </div>
 </header>
 
+
+<section id="view-auth" class="view" hidden>
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <h1 id="auth-title">Welcome back</h1>
+      <p class="lede" id="auth-lede">Log in to your own StudyMate workspace.
+        Your notes, chats and progress stay private to your account.</p>
+      <div class="auth-tabs" role="tablist">
+        <button type="button" id="auth-tab-login" class="active"
+                onclick="setAuthMode('login')">Log in</button>
+        <button type="button" id="auth-tab-register"
+                onclick="setAuthMode('register')">Create account</button>
+      </div>
+      <p class="auth-error" id="auth-error" role="alert"></p>
+      <form id="auth-form" onsubmit="submitAuth(event)">
+        <label class="field" id="auth-name-field" hidden>
+          <span>Name</span>
+          <input id="auth-name" type="text" autocomplete="name"
+                 placeholder="Your name">
+        </label>
+        <label class="field">
+          <span>Email</span>
+          <input id="auth-email" type="email" autocomplete="email" required
+                 placeholder="you@example.com">
+        </label>
+        <label class="field">
+          <span>Password</span>
+          <input id="auth-password" type="password" required minlength="8"
+                 autocomplete="current-password"
+                 placeholder="At least 8 characters">
+        </label>
+        <button class="auth-submit" id="auth-submit" type="submit">Log in</button>
+      </form>
+      <div id="google-block" hidden>
+        <div class="or">or</div>
+        <a class="google-btn" href="/auth/google">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.1 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>
+          Continue with Google
+        </a>
+      </div>
+      <p class="auth-note">Each account has its own private library —
+        nobody else can see your documents.</p>
+    </div>
+  </div>
+</section>
 
 <section id="view-home" class="view" hidden>
   <div class="hero">
@@ -442,10 +535,10 @@
   </div>
 </section>
 
-<main id="view-app" class="view">
+<main id="view-app" class="view" hidden>
   <aside class="panel panel-pad">
     <h2>Library</h2>
-    <p class="lede">Add notes or a PDF. Everything is processed locally.</p>
+    <p class="lede">Add notes or a PDF. They stay in your private workspace.</p>
 
     <div class="drop" id="drop" role="button" tabindex="0"
          aria-label="Upload notes">
@@ -601,7 +694,7 @@
 
 <footer>
   <span>Hybrid retrieval · TF-IDF + embeddings in FAISS</span>
-  <span>Your files never leave this machine.</span>
+  <span>Your library is private to your account.</span>
 </footer>
 
 <script>
@@ -621,6 +714,10 @@ async function api(path, body){
     // Proxy/host returned an HTML error page (timeout, redeploy…).
     throw new Error('The server took too long or is restarting. ' +
       'Wait a few seconds and try again.');
+  }
+  if(r.status === 401 && !path.startsWith('/auth/')){
+    showAuth('Your session ended. Please log in again.');
+    throw new Error('Please log in first.');
   }
   if(!r.ok) throw new Error(data.error || 'Something went wrong');
   return data;
@@ -815,6 +912,10 @@ async function ask(e){
       body:JSON.stringify({question:q, mode:answerMode,
         lang:$('lang-picker').value,
         source_id:$('source-picker').value || null})});
+    if(response.status === 401){
+      showAuth('Your session ended. Please log in again.');
+      throw new Error('Please log in first.');
+    }
     if(!response.ok) throw new Error((await response.json()).error || 'Failed');
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
@@ -1181,6 +1282,8 @@ const ROUTE_NAME = {chat:'ask', summary:'summary', cards:'flashcards',
                     quiz:'quiz', mock:'mock'};
 function go(tab){ location.hash = '#/' + (ROUTE_NAME[tab] || tab); }
 function route(){
+  if(!currentUser){ showAuth(); return; }
+  $('view-auth').hidden = true;
   const key = (location.hash.replace('#/', '') || 'home').toLowerCase();
   const tab = ROUTES[key] || 'home';
   $('view-home').hidden = tab !== 'home';
@@ -1315,11 +1418,91 @@ document.addEventListener('click', e => {
 const savedLang = localStorage.getItem('studymate-lang');
 if(savedLang && [...$('lang-picker').options].some(o => o.value === savedLang))
   $('lang-picker').value = savedLang;
-refresh();
-loadHistory();
-route();
-requestAnimationFrame(() =>
-  document.querySelectorAll('.tabs, .modes').forEach(moveGlider));
+
+/* ---------- accounts ---------- */
+let currentUser = null;
+let authMode = 'login';
+
+function setAuthMode(mode){
+  authMode = mode;
+  $('auth-tab-login').classList.toggle('active', mode === 'login');
+  $('auth-tab-register').classList.toggle('active', mode === 'register');
+  $('auth-name-field').hidden = mode === 'login';
+  $('auth-title').textContent = mode === 'login' ? 'Welcome back' : 'Create your account';
+  $('auth-submit').textContent = mode === 'login' ? 'Log in' : 'Create account';
+  $('auth-password').autocomplete =
+    mode === 'login' ? 'current-password' : 'new-password';
+  showAuthError('');
+}
+function showAuthError(message){
+  const box = $('auth-error');
+  box.textContent = message || '';
+  box.classList.toggle('show', !!message);
+}
+function showAuth(message){
+  currentUser = null;
+  $('profile').hidden = true;
+  $('view-home').hidden = true;
+  $('view-app').hidden = true;
+  $('view-auth').hidden = false;
+  if(message) showAuthError(message);
+}
+async function submitAuth(e){
+  e.preventDefault();
+  const btn = $('auth-submit');
+  btn.disabled = true;
+  showAuthError('');
+  try{
+    const payload = {email: $('auth-email').value.trim(),
+                     password: $('auth-password').value};
+    if(authMode === 'register') payload.name = $('auth-name').value.trim();
+    const data = await api('/auth/' + authMode, payload);
+    $('auth-password').value = '';
+    enterApp(data.user);
+  }catch(err){
+    showAuthError(err.message);
+  }finally{
+    btn.disabled = false;
+  }
+}
+function enterApp(user){
+  currentUser = user;
+  $('profile-name').textContent = user.name;
+  $('profile-email').textContent = user.email;
+  $('profile-avatar').textContent = (user.name || user.email || 'S')
+    .trim().charAt(0).toUpperCase();
+  $('profile').hidden = false;
+  $('view-auth').hidden = true;
+  if(!location.hash) location.hash = '#/home';
+  route();
+  refresh();
+  loadHistory();
+  requestAnimationFrame(() =>
+    document.querySelectorAll('.tabs, .modes').forEach(moveGlider));
+}
+async function logout(){
+  try{ await api('/auth/logout', {}); }catch(e){ /* already logged out */ }
+  $('chat').innerHTML = '';
+  $('docs').innerHTML = '<p class="empty">No documents yet.</p>';
+  $('status').textContent = '';
+  showAuth();
+}
+async function boot(){
+  const params = new URLSearchParams(location.search);
+  const authError = params.get('auth_error');
+  if(authError) history.replaceState(null, '', location.pathname + location.hash);
+  try{
+    const config = await api('/auth/config');
+    $('google-block').hidden = !config.google_enabled;
+  }catch(e){ /* email login still works */ }
+  try{
+    const me = await api('/auth/me');
+    enterApp(me.user);
+  }catch(e){
+    showAuth(authError || '');
+  }
+}
+boot();
 </script>
 </body>
 </html>

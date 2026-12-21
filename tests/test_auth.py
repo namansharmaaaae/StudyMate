@@ -1,0 +1,209 @@
+"""Multi-user auth: register/login/logout, session cookie, 401s, and
+per-user document isolation (the shared-library privacy bug)."""
+import http.client
+import json
+import os
+import sys
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent.parent))
+os.environ.pop("GOOGLE_CLIENT_ID", None)
+os.environ.pop("GOOGLE_CLIENT_SECRET", None)
+import app  # noqa: E402
+
+NOTES_A = ("Photosynthesis converts sunlight into chemical energy in "
+           "chloroplasts. The Calvin cycle fixes carbon dioxide into "
+           "sugars using ATP and NADPH from the light reactions.")
+NOTES_B = ("The French Revolution began in 1789 and reshaped France. "
+           "The storming of the Bastille became its defining symbol.")
+
+
+class Client:
+    """Tiny cookie-aware HTTP client for the test server."""
+
+    def __init__(self, port):
+        self.port = port
+        self.cookie = None
+
+    def request(self, method, path, body=None, headers=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+        payload = json.dumps(body) if body is not None else None
+        hdrs = {"Content-Type": "application/json"}
+        if self.cookie:
+            hdrs["Cookie"] = self.cookie
+        hdrs.update(headers or {})
+        conn.request(method, path, payload, hdrs)
+        response = conn.getresponse()
+        raw = response.read()
+        set_cookie = response.getheader("Set-Cookie")
+        if set_cookie:
+            pair = set_cookie.split(";")[0]
+            self.cookie = pair if not pair.endswith("=") else None
+        conn.close()
+        try:
+            data = json.loads(raw or b"{}")
+        except json.JSONDecodeError:
+            data = {"raw": raw.decode("utf-8", "ignore")}
+        return response.status, data, set_cookie
+
+
+class TestAuthAndIsolation(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        app.configure(cls.tmp.name)
+        cls.server = app.create_server(0)
+        cls.port = cls.server.server_address[1]
+        cls.thread = threading.Thread(target=cls.server.serve_forever,
+                                      daemon=True)
+        cls.thread.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.tmp.cleanup()
+
+    def client(self):
+        return Client(self.port)
+
+    def register(self, client, email, password="password123", name=""):
+        return client.request("POST", "/auth/register",
+                              {"email": email, "password": password,
+                               "name": name})
+
+    def test_unauthenticated_api_is_401(self):
+        anon = self.client()
+        for path in ("/api/stats", "/api/history", "/api/flashcards",
+                     "/api/export?kind=summary"):
+            status, data, _ = anon.request("GET", path)
+            self.assertEqual(status, 401, path)
+        status, _, _ = anon.request("POST", "/api/ask",
+                                    {"question": "anything?"})
+        self.assertEqual(status, 401)
+        status, data, _ = anon.request("GET", "/auth/me")
+        self.assertEqual(status, 401)
+        self.assertIsNone(data["user"])
+
+    def test_google_disabled_without_env(self):
+        status, data, _ = self.client().request("GET", "/auth/config")
+        self.assertEqual(status, 200)
+        self.assertFalse(data["google_enabled"])
+
+    def test_register_login_logout_and_cookie_flags(self):
+        user = self.client()
+        status, data, set_cookie = self.register(
+            user, "alice@example.com", name="Alice")
+        self.assertEqual(status, 201)
+        self.assertEqual(data["user"]["name"], "Alice")
+        self.assertIn("HttpOnly", set_cookie)
+        self.assertIn("SameSite=Lax", set_cookie)
+        self.assertNotIn("Secure", set_cookie)  # plain http locally
+
+        status, data, _ = user.request("GET", "/auth/me")
+        self.assertEqual(status, 200)
+        self.assertEqual(data["user"]["email"], "alice@example.com")
+
+        # Secure flag appears behind an https proxy.
+        secure = self.client()
+        _, _, set_cookie = secure.request(
+            "POST", "/auth/login",
+            {"email": "alice@example.com", "password": "password123"},
+            headers={"X-Forwarded-Proto": "https"})
+        self.assertIn("Secure", set_cookie)
+
+        status, _, _ = user.request("POST", "/auth/logout", {})
+        self.assertEqual(status, 200)
+        status, _, _ = user.request("GET", "/api/stats")
+        self.assertEqual(status, 401)
+
+        # Logging back in restores the same account.
+        status, data, _ = user.request(
+            "POST", "/auth/login",
+            {"email": "alice@example.com", "password": "password123"})
+        self.assertEqual(status, 200)
+        status, _, _ = user.request("GET", "/api/stats")
+        self.assertEqual(status, 200)
+
+    def test_duplicate_email_and_wrong_password(self):
+        first = self.client()
+        self.register(first, "bob@example.com")
+        dupe = self.client()
+        status, data, _ = self.register(dupe, "BOB@example.com")
+        self.assertEqual(status, 409)
+        self.assertIn("already exists", data["error"])
+
+        status, data, _ = self.client().request(
+            "POST", "/auth/login",
+            {"email": "bob@example.com", "password": "wrong-password"})
+        self.assertEqual(status, 401)
+        self.assertEqual(data["error"], "Invalid email or password.")
+        # Unknown email gets the identical generic error.
+        status, data, _ = self.client().request(
+            "POST", "/auth/login",
+            {"email": "nobody@example.com", "password": "password123"})
+        self.assertEqual(status, 401)
+        self.assertEqual(data["error"], "Invalid email or password.")
+
+    def test_validation(self):
+        status, _, _ = self.register(self.client(), "not-an-email")
+        self.assertEqual(status, 400)
+        status, data, _ = self.register(self.client(), "short@example.com",
+                                        password="short")
+        self.assertEqual(status, 400)
+        self.assertIn("at least 8", data["error"])
+
+    def test_two_user_document_isolation(self):
+        alice, bob = self.client(), self.client()
+        self.register(alice, "iso-alice@example.com", name="Alice")
+        self.register(bob, "iso-bob@example.com", name="Bob")
+
+        status, data, _ = alice.request(
+            "POST", "/api/upload",
+            {"name": "biology.txt", "text": NOTES_A})
+        self.assertEqual(status, 200)
+        self.assertEqual(len(data["documents"]), 1)
+        alice_doc_id = data["documents"][0]["id"]
+
+        # Bob's library is empty and he cannot see or remove Alice's doc.
+        status, data, _ = bob.request("GET", "/api/stats")
+        self.assertEqual(data["documents"], [])
+        self.assertEqual(data["total_chunks"], 0)
+        status, data, _ = bob.request("POST", "/api/remove",
+                                      {"id": alice_doc_id})
+        self.assertFalse(data["removed"])
+        status, data, _ = alice.request("GET", "/api/stats")
+        self.assertEqual(len(data["documents"]), 1)
+
+        # Bob uploads his own; each still sees only theirs.
+        bob.request("POST", "/api/upload",
+                    {"name": "history.txt", "text": NOTES_B})
+        _, alice_stats, _ = alice.request("GET", "/api/stats")
+        _, bob_stats, _ = bob.request("GET", "/api/stats")
+        self.assertEqual([d["name"] for d in alice_stats["documents"]],
+                         ["biology.txt"])
+        self.assertEqual([d["name"] for d in bob_stats["documents"]],
+                         ["history.txt"])
+
+        # Chat history is per-user too.
+        alice.request("POST", "/api/ask",
+                      {"question": "What does photosynthesis convert?"})
+        _, bob_history, _ = bob.request("GET", "/api/history")
+        self.assertEqual(bob_history["history"], [])
+        _, alice_history, _ = alice.request("GET", "/api/history")
+        self.assertEqual(len(alice_history["history"]), 2)
+
+        # Persistence: a fresh login sees the same library.
+        alice.request("POST", "/auth/logout", {})
+        alice.request("POST", "/auth/login",
+                      {"email": "iso-alice@example.com",
+                       "password": "password123"})
+        _, data, _ = alice.request("GET", "/api/stats")
+        self.assertEqual([d["name"] for d in data["documents"]],
+                         ["biology.txt"])
+
+
+if __name__ == "__main__":
+    unittest.main()

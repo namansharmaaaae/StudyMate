@@ -3,19 +3,26 @@
 Run:  python3 app.py            ->  http://localhost:8000
       py app.py                 (Windows)
 
+Multi-user: register/login with email + password, or Google sign-in when
+GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET are set. Every account gets its
+own private workspace (library, history, flashcards, progress) under
+<data dir>/users/<user_id>/ — one user's documents are never visible to
+another. All /api/* endpoints require a session cookie.
+
 Features: hybrid retrieval (TF-IDF + embeddings/FAISS) with cross-encoder
 re-ranking, cited answers with confidence, chat history with follow-up
 question rewriting, answer modes (standard / ELI5 / exam / one-liner),
 streaming answers, summary, flashcards with SM-2 spaced repetition,
 quiz with weak-topic tracking, timed mock tests, exports (Anki/Markdown),
 PDF/DOCX/PPTX/TXT/MD uploads, OCR for scanned material, YouTube lecture
-transcripts, and a persistent library that survives restarts.
+transcripts, and a persistent per-user library that survives restarts.
 
 Optional packages:
   pip install -r requirements-embeddings.txt   # FAISS + embeddings (+pypdf)
   pip install pytesseract pdf2image Pillow     # OCR (+ tesseract/poppler)
   pip install youtube-transcript-api           # YouTube captions
-Set OPENAI_API_KEY to switch from extractive answers to LLM-generated ones.
+Set OPENAI_API_KEY / GROQ_API_KEY / GEMINI_API_KEY / XAI_API_KEY to switch
+from extractive answers to LLM-generated ones.
 """
 from __future__ import annotations
 
@@ -23,55 +30,106 @@ import base64
 import io
 import json
 import os
+import secrets
 import threading
 import time
 import uuid
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
+import auth
 import ingest
 import study
 from rag import StudyAssistant
 from store import Store
 
 ROOT = Path(__file__).parent
-assistant = StudyAssistant()
-store = Store()
-srs = study.SpacedRepetition(store.state["srs"])
-progress = study.ProgressTracker(store.state["progress"])
 
 
-def _restore_library() -> None:
-    for saved in store.state["documents"]:
-        assistant.add_document(saved["name"], saved["pages"])
+def _data_dir() -> Path:
+    return Path(os.environ.get("STUDY_MATE_DATA_DIR", "studymate_data"))
 
 
-def _persist_library() -> None:
-    store.state["documents"] = [
-        {"name": d.name, "pages": d.pages} for d in assistant.documents.values()]
-    store.save()
+class Workspace:
+    """One user's private StudyMate: library + history + SRS + progress.
+
+    State lives in users/<user_id>/state.json under the data directory.
+    The pre-login shared library (state.json at the data root) is legacy:
+    it is left untouched and never exposed to any account.
+    """
+
+    def __init__(self, user_id: int, data_dir: Path):
+        self.user_id = user_id
+        self.lock = threading.RLock()
+        self.assistant = StudyAssistant()
+        self.store = Store(str(data_dir / "users" / str(user_id)))
+        self.srs = study.SpacedRepetition(self.store.state["srs"])
+        self.progress = study.ProgressTracker(self.store.state["progress"])
+        for saved in self.store.state["documents"]:
+            self.assistant.add_document(saved["name"], saved["pages"])
+
+    def persist_library(self) -> None:
+        self.store.state["documents"] = [
+            {"name": d.name, "pages": d.pages}
+            for d in self.assistant.documents.values()]
+        self.store.save()
+
+    def stats(self) -> dict:
+        return {**self.assistant.stats(),
+                "history_length": len(self.store.state["history"]),
+                "progress": self.progress.report()}
 
 
-_restore_library()
+# Runtime state, (re)built by configure() so tests can point the server
+# at a throwaway data directory.
+DATA_DIR = _data_dir()
+auth_db = auth.AuthDB(DATA_DIR)
+_workspaces: dict[int, Workspace] = {}
+_workspaces_lock = threading.Lock()
 
 # Background jobs for slow ingestion (scanned-PDF OCR). A 15-page scan
 # can take minutes on a free-tier CPU — far past any proxy timeout —
 # so the upload returns immediately and the UI polls for completion.
+# Each job is tied to the user who started it.
 jobs: dict[str, dict] = {}
 
 
-def _run_ocr_job(job_id: str, name: str, data: bytes) -> None:
+def configure(data_dir: str | Path | None = None) -> None:
+    """Point auth + workspaces at a data directory (used by tests)."""
+    global DATA_DIR, auth_db
+    DATA_DIR = Path(data_dir) if data_dir else _data_dir()
+    auth_db = auth.AuthDB(DATA_DIR)
+    with _workspaces_lock:
+        _workspaces.clear()
+    jobs.clear()
+
+
+def workspace_for(user_id: int) -> Workspace:
+    with _workspaces_lock:
+        workspace = _workspaces.get(user_id)
+        if workspace is None:
+            workspace = Workspace(user_id, DATA_DIR)
+            _workspaces[user_id] = workspace
+        return workspace
+
+
+def _run_ocr_job(job_id: str, user_id: int, name: str, data: bytes) -> None:
     try:
         pages = ingest.ocr_pdf_pages(data)
         if not any(p.strip() for p in pages):
             raise RuntimeError("OCR found no readable text in that PDF.")
-        doc = assistant.add_document(name, pages)
-        _persist_library()
-        jobs[job_id] = {"status": "done", "added": doc.name,
-                        "pages": len(doc.pages), "chunks": len(doc.chunks)}
+        workspace = workspace_for(user_id)
+        with workspace.lock:
+            doc = workspace.assistant.add_document(name, pages)
+            workspace.persist_library()
+        jobs[job_id] = {"status": "done", "user_id": user_id,
+                        "added": doc.name, "pages": len(doc.pages),
+                        "chunks": len(doc.chunks)}
     except Exception as exc:
-        jobs[job_id] = {"status": "error", "error": str(exc)}
+        jobs[job_id] = {"status": "error", "user_id": user_id,
+                        "error": str(exc)}
 
 
 def pdf_text_pages(data: bytes) -> list[str] | None:
@@ -122,11 +180,14 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     # -- helpers -------------------------------------------------------------
-    def _send_json(self, payload: dict, status: int = 200) -> None:
+    def _send_json(self, payload: dict, status: int = 200,
+                   headers: dict | None = None) -> None:
         body = json.dumps(payload).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
+        for key, value in (headers or {}).items():
+            self.send_header(key, value)
         self.end_headers()
         self.wfile.write(body)
 
@@ -140,14 +201,64 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _redirect(self, location: str, headers: dict | None = None) -> None:
+        self.send_response(302)
+        self.send_header("Location", location)
+        for key, value in (headers or {}).items():
+            self.send_header(key, value)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def _read_json(self) -> dict:
         length = int(self.headers.get("Content-Length", 0))
         return json.loads(self.rfile.read(length) or b"{}")
 
-    def _stats(self) -> dict:
-        return {**assistant.stats(),
-                "history_length": len(store.state["history"]),
-                "progress": progress.report()}
+    # -- auth helpers ----------------------------------------------------------
+    def _cookies(self) -> dict:
+        jar = SimpleCookie()
+        try:
+            jar.load(self.headers.get("Cookie", ""))
+        except Exception:
+            return {}
+        return {key: morsel.value for key, morsel in jar.items()}
+
+    def _is_https(self) -> bool:
+        forwarded = self.headers.get("X-Forwarded-Proto", "")
+        return forwarded.split(",")[0].strip().lower() == "https"
+
+    def _cookie_header(self, name: str, value: str, max_age: int) -> str:
+        parts = [f"{name}={value}", "Path=/", f"Max-Age={max_age}",
+                 "HttpOnly", "SameSite=Lax"]
+        if self._is_https():
+            parts.append("Secure")
+        return "; ".join(parts)
+
+    def _session_cookie(self, token: str) -> dict:
+        return {"Set-Cookie": self._cookie_header(
+            auth.SESSION_COOKIE, token, auth.SESSION_TTL_SECONDS)}
+
+    def _current_user(self) -> dict | None:
+        return auth_db.user_for_token(
+            self._cookies().get(auth.SESSION_COOKIE))
+
+    def _require_user(self) -> dict | None:
+        user = self._current_user()
+        if user is None:
+            self._send_json({"error": "Please log in first."}, 401)
+        return user
+
+    def _login_response(self, user: dict, status: int = 200) -> None:
+        token = auth_db.create_session(user["id"])
+        self._send_json({"user": user}, status,
+                        headers=self._session_cookie(token))
+
+    def _google_redirect_uri(self) -> str:
+        override = os.environ.get("GOOGLE_REDIRECT_URI")
+        if override:
+            return override
+        proto = "https" if self._is_https() else "http"
+        host = self.headers.get("Host", "localhost:8000")
+        return f"{proto}://{host}/auth/google/callback"
 
     # -- GET -------------------------------------------------------------------
     def do_GET(self):
@@ -161,47 +272,116 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Content-Length", str(len(html)))
                 self.end_headers()
                 self.wfile.write(html)
-            elif path == "/api/stats":
-                self._send_json(self._stats())
-            elif path == "/api/job":
-                job = jobs.get(query.get("id", [""])[0])
-                if job is None:
-                    self._send_json({"error": "unknown job"}, 404)
-                elif job["status"] == "done":
-                    self._send_json({**job, **self._stats()})
-                else:
-                    self._send_json(job)
-            elif path == "/api/summary":
-                self._send_json(assistant.summary(
-                    lang=query.get("lang", ["original"])[0],
-                    source_id=query.get("source", [None])[0] or None))
-            elif path == "/api/languages":
-                import translate as tr
-                self._send_json({"languages": tr.LANGUAGES})
-            elif path == "/api/flashcards":
-                cards = srs.annotate(assistant.flashcards(count=20))
-                self._send_json({"cards": cards,
-                                 "due": sum(1 for c in cards if c["due"])})
-            elif path == "/api/quiz":
-                count = int(query.get("count", ["5"])[0])
-                self._send_json({"questions": assistant.quiz(count=count)})
-            elif path == "/api/mock":
-                count = int(query.get("count", ["10"])[0])
-                minutes = int(query.get("minutes", ["10"])[0])
-                self._send_json({"questions": assistant.quiz(count=count, seed=7),
-                                 "minutes": minutes})
-            elif path == "/api/history":
-                self._send_json({"history": store.state["history"]})
-            elif path == "/api/progress":
-                self._send_json(progress.report())
-            elif path == "/api/export":
-                self._export(query)
+            elif path == "/auth/config":
+                self._send_json({"google_enabled": auth.google_enabled()})
+            elif path == "/auth/me":
+                user = self._current_user()
+                self._send_json({"user": user,
+                                 "google_enabled": auth.google_enabled()},
+                                200 if user else 401)
+            elif path == "/auth/google":
+                self._google_start()
+            elif path == "/auth/google/callback":
+                self._google_callback(query)
+            elif path.startswith("/api/"):
+                user = self._require_user()
+                if user is not None:
+                    workspace = workspace_for(user["id"])
+                    with workspace.lock:
+                        self._api_get(path, query, user, workspace)
             else:
                 self._send_json({"error": "not found"}, 404)
+        except auth.AuthError as exc:
+            self._send_json({"error": str(exc)}, exc.status)
         except Exception as exc:
             self._send_json({"error": f"{type(exc).__name__}: {exc}"}, 500)
 
-    def _export(self, query: dict) -> None:
+    def _google_start(self) -> None:
+        if not auth.google_enabled():
+            return self._redirect("/?auth_error=" + quote(
+                "Google sign-in is not configured on this server yet."))
+        state = secrets.token_urlsafe(24)
+        url = auth.google_auth_url(self._google_redirect_uri(), state)
+        self._redirect(url, headers={"Set-Cookie": self._cookie_header(
+            "studymate_oauth_state", state, 600)})
+
+    def _google_callback(self, query: dict) -> None:
+        def fail(message: str) -> None:
+            self._redirect("/?auth_error=" + quote(message))
+
+        if not auth.google_enabled():
+            return fail("Google sign-in is not configured on this server yet.")
+        if query.get("error"):
+            return fail("Google sign-in was cancelled.")
+        state = query.get("state", [""])[0]
+        expected = self._cookies().get("studymate_oauth_state", "")
+        if not state or not secrets.compare_digest(state, expected):
+            return fail("Google sign-in could not be verified. Try again.")
+        code = query.get("code", [""])[0]
+        if not code:
+            return fail("Google sign-in failed. Try again.")
+        try:
+            profile = auth.google_exchange_code(
+                code, self._google_redirect_uri())
+            user = auth_db.upsert_google_user(
+                profile.get("sub", ""), profile.get("email", ""),
+                profile.get("name", ""))
+        except Exception:
+            return fail("Google sign-in failed. Try again.")
+        token = auth_db.create_session(user["id"])
+        self.send_response(302)
+        self.send_header("Location", "/")
+        self.send_header("Set-Cookie", self._cookie_header(
+            auth.SESSION_COOKIE, token, auth.SESSION_TTL_SECONDS))
+        self.send_header("Set-Cookie", self._cookie_header(
+            "studymate_oauth_state", "", 0))
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def _api_get(self, path: str, query: dict, user: dict,
+                 workspace: Workspace) -> None:
+        assistant, store = workspace.assistant, workspace.store
+        if path == "/api/stats":
+            self._send_json(workspace.stats())
+        elif path == "/api/job":
+            job = jobs.get(query.get("id", [""])[0])
+            if job is None or job.get("user_id") != user["id"]:
+                self._send_json({"error": "unknown job"}, 404)
+            elif job["status"] == "done":
+                self._send_json({**job, **workspace.stats()})
+            else:
+                self._send_json({k: v for k, v in job.items()
+                                 if k != "user_id"})
+        elif path == "/api/summary":
+            self._send_json(assistant.summary(
+                lang=query.get("lang", ["original"])[0],
+                source_id=query.get("source", [None])[0] or None))
+        elif path == "/api/languages":
+            import translate as tr
+            self._send_json({"languages": tr.LANGUAGES})
+        elif path == "/api/flashcards":
+            cards = workspace.srs.annotate(assistant.flashcards(count=20))
+            self._send_json({"cards": cards,
+                             "due": sum(1 for c in cards if c["due"])})
+        elif path == "/api/quiz":
+            count = int(query.get("count", ["5"])[0])
+            self._send_json({"questions": assistant.quiz(count=count)})
+        elif path == "/api/mock":
+            count = int(query.get("count", ["10"])[0])
+            minutes = int(query.get("minutes", ["10"])[0])
+            self._send_json({"questions": assistant.quiz(count=count, seed=7),
+                             "minutes": minutes})
+        elif path == "/api/history":
+            self._send_json({"history": store.state["history"]})
+        elif path == "/api/progress":
+            self._send_json(workspace.progress.report())
+        elif path == "/api/export":
+            self._export(query, workspace)
+        else:
+            self._send_json({"error": "not found"}, 404)
+
+    def _export(self, query: dict, workspace: Workspace) -> None:
+        assistant = workspace.assistant
         kind = query.get("kind", ["summary"])[0]
         if kind == "flashcards":
             self._send_text(
@@ -221,99 +401,133 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             body = self._read_json()
-            if self.path == "/api/upload":
-                name = body.get("name", "notes.txt")
-                if name.lower().endswith(".pdf") and "data_base64" in body:
-                    data = base64.b64decode(body["data_base64"])
-                    if pdf_text_pages(data) is None:
-                        # Scanned PDF: OCR in the background, poll /api/job.
-                        job_id = uuid.uuid4().hex[:12]
-                        jobs[job_id] = {"status": "processing",
-                                        "name": name}
-                        threading.Thread(
-                            target=_run_ocr_job,
-                            args=(job_id, name, data), daemon=True).start()
-                        return self._send_json(
-                            {"job": job_id, "status": "processing",
-                             "name": name, **self._stats()}, 202)
-                pages = extract_upload(name, body)
-                if not any(p.strip() for p in pages):
-                    return self._send_json(
-                        {"error": "No readable text found in that file."}, 400)
-                doc = assistant.add_document(name, pages)
-                _persist_library()
-                self._send_json({"added": doc.name, "pages": len(doc.pages),
-                                 "chunks": len(doc.chunks), **self._stats()})
-            elif self.path == "/api/sample":
-                text = (ROOT / "data" / "sample_notes.md").read_text(encoding="utf-8")
-                pages = [p.strip() for p in text.split("<!-- page -->") if p.strip()]
-                doc = assistant.add_document("sample_notes.md", pages)
-                _persist_library()
-                self._send_json({"added": doc.name, "pages": len(doc.pages),
-                                 "chunks": len(doc.chunks), **self._stats()})
-            elif self.path == "/api/youtube":
-                name, pages = ingest.youtube_transcript(body.get("url", ""))
-                doc = assistant.add_document(name, pages)
-                _persist_library()
-                self._send_json({"added": doc.name, "pages": len(doc.pages),
-                                 "chunks": len(doc.chunks), **self._stats()})
-            elif self.path == "/api/ask":
-                self._ask(body, stream=False)
-            elif self.path == "/api/ask/stream":
-                self._ask(body, stream=True)
-            elif self.path == "/api/history/clear":
-                store.state["history"] = []
-                store.save()
-                self._send_json({"history": []})
-            elif self.path == "/api/flashcards/review":
-                card = srs.review(body.get("card_id", ""),
-                                  int(body.get("grade", 3)))
-                store.state["srs"] = srs.state
-                store.save()
-                self._send_json({"card": card})
-            elif self.path == "/api/quiz/result":
-                progress.record(body.get("topic", "general"),
-                                bool(body.get("correct")))
-                store.state["progress"] = progress.state
-                store.save()
-                self._send_json(progress.report())
-            elif self.path == "/api/mock/submit":
-                questions = body.get("questions", [])
-                answers = body.get("answers", [])
-                report = study.score_mock(questions, answers)
-                for result in report["results"]:
-                    progress.record(result["topic"], result["correct"])
-                store.state["progress"] = progress.state
-                store.save()
-                self._send_json({**report, "progress": progress.report()})
-            elif self.path == "/api/remove":
-                removed = assistant.remove_document(body.get("id", ""))
-                if removed:
-                    _persist_library()
-                self._send_json({"removed": removed, **self._stats()})
-            else:
-                self._send_json({"error": "not found"}, 404)
+            if self.path == "/auth/register":
+                user = auth_db.register(body.get("email", ""),
+                                        body.get("password", ""),
+                                        body.get("name", ""))
+                return self._login_response(user, status=201)
+            if self.path == "/auth/login":
+                user = auth_db.authenticate(body.get("email", ""),
+                                            body.get("password", ""))
+                return self._login_response(user)
+            if self.path == "/auth/logout":
+                auth_db.delete_session(
+                    self._cookies().get(auth.SESSION_COOKIE))
+                return self._send_json(
+                    {"ok": True},
+                    headers={"Set-Cookie": self._cookie_header(
+                        auth.SESSION_COOKIE, "", 0)})
+            if self.path.startswith("/api/"):
+                user = self._require_user()
+                if user is None:
+                    return
+                workspace = workspace_for(user["id"])
+                with workspace.lock:
+                    return self._api_post(body, user, workspace)
+            self._send_json({"error": "not found"}, 404)
+        except auth.AuthError as exc:
+            self._send_json({"error": str(exc)}, exc.status)
         except RuntimeError as exc:
             self._send_json({"error": str(exc)}, 400)
         except Exception as exc:  # surface errors to the UI instead of crashing
             self._send_json({"error": f"{type(exc).__name__}: {exc}"}, 500)
 
-    def _ask(self, body: dict, stream: bool) -> None:
+    def _api_post(self, body: dict, user: dict,
+                  workspace: Workspace) -> None:
+        assistant, store = workspace.assistant, workspace.store
+        if self.path == "/api/upload":
+            name = body.get("name", "notes.txt")
+            if name.lower().endswith(".pdf") and "data_base64" in body:
+                data = base64.b64decode(body["data_base64"])
+                if pdf_text_pages(data) is None:
+                    # Scanned PDF: OCR in the background, poll /api/job.
+                    job_id = uuid.uuid4().hex[:12]
+                    jobs[job_id] = {"status": "processing",
+                                    "user_id": user["id"], "name": name}
+                    threading.Thread(
+                        target=_run_ocr_job,
+                        args=(job_id, user["id"], name, data),
+                        daemon=True).start()
+                    return self._send_json(
+                        {"job": job_id, "status": "processing",
+                         "name": name, **workspace.stats()}, 202)
+            pages = extract_upload(name, body)
+            if not any(p.strip() for p in pages):
+                return self._send_json(
+                    {"error": "No readable text found in that file."}, 400)
+            doc = assistant.add_document(name, pages)
+            workspace.persist_library()
+            self._send_json({"added": doc.name, "pages": len(doc.pages),
+                             "chunks": len(doc.chunks), **workspace.stats()})
+        elif self.path == "/api/sample":
+            text = (ROOT / "data" / "sample_notes.md").read_text(encoding="utf-8")
+            pages = [p.strip() for p in text.split("<!-- page -->") if p.strip()]
+            doc = assistant.add_document("sample_notes.md", pages)
+            workspace.persist_library()
+            self._send_json({"added": doc.name, "pages": len(doc.pages),
+                             "chunks": len(doc.chunks), **workspace.stats()})
+        elif self.path == "/api/youtube":
+            name, pages = ingest.youtube_transcript(body.get("url", ""))
+            doc = assistant.add_document(name, pages)
+            workspace.persist_library()
+            self._send_json({"added": doc.name, "pages": len(doc.pages),
+                             "chunks": len(doc.chunks), **workspace.stats()})
+        elif self.path == "/api/ask":
+            self._ask(body, workspace, stream=False)
+        elif self.path == "/api/ask/stream":
+            self._ask(body, workspace, stream=True)
+        elif self.path == "/api/history/clear":
+            store.state["history"] = []
+            store.save()
+            self._send_json({"history": []})
+        elif self.path == "/api/flashcards/review":
+            card = workspace.srs.review(body.get("card_id", ""),
+                                        int(body.get("grade", 3)))
+            store.state["srs"] = workspace.srs.state
+            store.save()
+            self._send_json({"card": card})
+        elif self.path == "/api/quiz/result":
+            workspace.progress.record(body.get("topic", "general"),
+                                      bool(body.get("correct")))
+            store.state["progress"] = workspace.progress.state
+            store.save()
+            self._send_json(workspace.progress.report())
+        elif self.path == "/api/mock/submit":
+            questions = body.get("questions", [])
+            answers = body.get("answers", [])
+            report = study.score_mock(questions, answers)
+            for result in report["results"]:
+                workspace.progress.record(result["topic"], result["correct"])
+            store.state["progress"] = workspace.progress.state
+            store.save()
+            self._send_json({**report,
+                             "progress": workspace.progress.report()})
+        elif self.path == "/api/remove":
+            removed = assistant.remove_document(body.get("id", ""))
+            if removed:
+                workspace.persist_library()
+            self._send_json({"removed": removed, **workspace.stats()})
+        else:
+            self._send_json({"error": "not found"}, 404)
+
+    def _ask(self, body: dict, workspace: Workspace, stream: bool) -> None:
         question = (body.get("question") or "").strip()
         if not question:
             return self._send_json({"error": "Ask a question first."}, 400)
         history = body.get("history")
         if history is None:
-            history = store.state["history"]
-        result = assistant.ask(question, history=history,
-                               mode=body.get("mode", "standard"),
-                               lang=body.get("lang", "original"),
-                               source_id=body.get("source_id") or None)
-        store.state["history"] = (store.state["history"] + [
-            {"role": "user", "content": question},
-            {"role": "assistant", "content": result["answer"]},
-        ])[-40:]
-        store.save()
+            history = workspace.store.state["history"]
+        result = workspace.assistant.ask(
+            question, history=history,
+            mode=body.get("mode", "standard"),
+            lang=body.get("lang", "original"),
+            source_id=body.get("source_id") or None)
+        workspace.store.state["history"] = (
+            workspace.store.state["history"] + [
+                {"role": "user", "content": question},
+                {"role": "assistant", "content": result["answer"]},
+            ])[-40:]
+        workspace.store.save()
         if not stream:
             return self._send_json(result)
         # Server-sent events: meta first, then the answer in word chunks,
@@ -346,9 +560,17 @@ class Handler(BaseHTTPRequestHandler):
                       "answer": result["answer"]})
 
 
+def create_server(port: int) -> ThreadingHTTPServer:
+    return ThreadingHTTPServer(("0.0.0.0", port), Handler)
+
+
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8000"))
     print(f"AI Study Assistant running at http://localhost:{port}")
-    print("LLM answers:", "on" if os.environ.get("OPENAI_API_KEY") else "off (extractive mode)")
-    print(f"Library restored: {len(assistant.documents)} document(s)")
-    ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
+    llm = any(os.environ.get(key) for key in
+              ("OPENAI_API_KEY", "GROQ_API_KEY", "GEMINI_API_KEY",
+               "XAI_API_KEY"))
+    print("LLM answers:", "on" if llm else "off (extractive mode)")
+    print("Google sign-in:", "on" if auth.google_enabled()
+          else "off (set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET)")
+    create_server(port).serve_forever()

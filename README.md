@@ -24,6 +24,12 @@ On Windows use `py` instead of `python3`, and `py -m pip ...` instead of
 `pip ...`, so packages install into the Python that runs the app. Run the
 commands from inside the extracted `ai-study-assistant` folder.
 
+The app opens on a **login page**: create an account with email + password
+(or Google, when configured — see below), and you get your own private
+workspace. Your library, chat history, flashcards and progress are stored
+per account under `studymate_data/users/<user_id>/` and are never visible
+to other users; every `/api/*` endpoint requires a session cookie.
+
 Tap **“Try sample notes”** for an instant demo, or upload your own
 `.txt` / `.md` notes. For PDF uploads, install the one optional dependency:
 
@@ -69,6 +75,45 @@ Retrieval stays the same; the retrieved chunks are sent to the LLM with an
 instruction to answer only from the notes and cite sources. Without a key,
 answers are *extractive* — composed directly from the most relevant source
 sentences, which makes hallucination impossible by construction.
+
+### Accounts + Google sign-in
+
+Email/password accounts work out of the box (SQLite in the data directory,
+PBKDF2-HMAC-SHA256 password hashes, HttpOnly session cookie). The
+**Continue with Google** button appears only when both environment
+variables are set:
+
+```bash
+GOOGLE_CLIENT_ID=...
+GOOGLE_CLIENT_SECRET=...
+```
+
+To get those values (one-time, ~5 minutes):
+
+1. Open [Google Cloud Console](https://console.cloud.google.com/) and
+   create (or pick) a project, e.g. `StudyMate`.
+2. Go to **APIs & Services → OAuth consent screen**: choose **External**,
+   fill in the app name (`StudyMate`) and your email, save. While the app
+   is in *Testing* mode, add your own (and friends') Google emails under
+   **Test users**, or click **Publish app** so anyone can sign in.
+3. Go to **APIs & Services → Credentials → Create credentials → OAuth
+   client ID**, application type **Web application**, name `StudyMate web`.
+4. Under **Authorized redirect URIs** add exactly:
+   - `https://studymate-vc79.onrender.com/auth/google/callback` (live site)
+   - `http://localhost:8000/auth/google/callback` (local testing)
+5. Copy the **Client ID** and **Client secret** into the environment —
+   on Render: your `studymate` service → **Environment** tab → add
+   `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` → save (the service
+   redeploys). Never commit these values to the repo.
+
+Google accounts are matched by Google's user id, then by email, so signing
+in with Google using the same email as an existing password account links
+the two instead of creating a duplicate workspace.
+
+> **Storage note:** on Render's free tier the disk is ephemeral — accounts
+> and libraries reset whenever the service restarts or redeploys. For a
+> real launch, add a Render persistent disk (paid) mounted at the data
+> directory, or move accounts/state to Postgres (e.g. Supabase/Neon).
 
 ## How it works
 
@@ -167,10 +212,17 @@ sentences, which makes hallucination impossible by construction.
 ## Roadmap / upgrades
 
 1. Evaluation harness: recall@k for retrieval, faithfulness checks for answers.
-2. User accounts + SQLite/Postgres for multi-user deployment.
+2. Persistent storage for accounts/libraries (Render disk or Postgres) —
+   accounts + per-user workspaces already ship; free-tier disk is ephemeral.
 3. Deploy: any Python host works (`PORT` env var is respected).
 
 ## API
+
+All `/api/*` endpoints require the session cookie (401 JSON otherwise).
+Auth endpoints: `POST /auth/register`, `POST /auth/login`,
+`POST /auth/logout`, `GET /auth/me`, `GET /auth/config`
+(`{google_enabled}`), `GET /auth/google` → Google OAuth redirect,
+`GET /auth/google/callback`.
 
 | Endpoint | Method | Body / returns |
 |---|---|---|
