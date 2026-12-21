@@ -209,6 +209,16 @@
     50%{box-shadow:0 0 0 6px rgba(220,38,38,0)}
   }
   .voice-toggle[aria-pressed="true"]{color:var(--text); font-weight:600}
+  .pickers{display:flex; gap:14px; align-items:center; flex-wrap:wrap;
+           margin-bottom:12px; font-size:13px; color:var(--muted)}
+  .pickers label{display:inline-flex; gap:6px; align-items:center}
+  .pickers select{
+    font:inherit; font-size:13px; color:var(--text);
+    background:var(--surface); border:1px solid var(--border-strong);
+    border-radius:8px; padding:5px 8px; max-width:230px; outline:none;
+    transition:border-color .18s var(--ease);
+  }
+  .pickers select:focus{border-color:var(--text)}
 
   /* ---------- summary / flashcards / quiz ---------- */
   #summary ul{margin:0; padding-left:18px; display:grid; gap:9px}
@@ -386,6 +396,34 @@
           <button type="button" class="quiet" onclick="clearHistory()">Clear chat</button>
         </span>
       </div>
+      <div class="pickers">
+        <label>Ask from
+          <select id="source-picker" onchange="sourceChanged()">
+            <option value="">All sources</option>
+          </select>
+        </label>
+        <label>Language
+          <select id="lang-picker" onchange="langChanged()">
+            <option value="original">Original language</option>
+            <option value="en">English</option>
+            <option value="hi">Hindi (हिन्दी)</option>
+            <option value="hinglish">Hinglish</option>
+            <option value="bn">Bengali (বাংলা)</option>
+            <option value="ta">Tamil (தமிழ்)</option>
+            <option value="te">Telugu (తెలుగు)</option>
+            <option value="mr">Marathi (मराठी)</option>
+            <option value="gu">Gujarati (ગુજરાતી)</option>
+            <option value="pa">Punjabi (ਪੰਜਾਬੀ)</option>
+            <option value="kn">Kannada (ಕನ್ನಡ)</option>
+            <option value="ml">Malayalam (മലയാളം)</option>
+            <option value="ur">Urdu (اردو)</option>
+            <option value="es">Spanish</option>
+            <option value="fr">French</option>
+            <option value="de">German</option>
+          </select>
+        </label>
+        <span id="scope-note"></span>
+      </div>
       <form class="composer" onsubmit="ask(event)">
         <input id="q" type="text" autocomplete="off"
                placeholder="Ask a question about your notes…">
@@ -482,6 +520,44 @@ function renderDocs(stats){
       ` · ${stats.llm_enabled ? 'LLM answers' : 'extractive answers'}`
     : '';
   renderProgress(stats.progress);
+
+  // "Ask from" picker: all sources, or one document / YouTube lecture.
+  const picker = $('source-picker');
+  const keep = picker.value;
+  picker.innerHTML = '<option value="">All sources</option>' +
+    stats.documents.map(d =>
+      `<option value="${d.id}">${esc(d.name)}</option>`).join('');
+  picker.value = [...picker.options].some(o => o.value === keep) ? keep : '';
+  sourceChanged();
+}
+
+function sourceChanged(){
+  const picker = $('source-picker');
+  const name = picker.selectedOptions[0]?.textContent;
+  $('scope-note').textContent = picker.value
+    ? `Answers and summary will use only “${name}”.` : '';
+  if(!$('tab-summary').hidden) loadSummary();
+}
+
+function langChanged(){
+  localStorage.setItem('studymate-lang', $('lang-picker').value);
+  if(!$('tab-summary').hidden) loadSummary();
+}
+
+async function loadSummary(){
+  const lang = $('lang-picker').value;
+  const source = $('source-picker').value;
+  const params = new URLSearchParams({lang});
+  if(source) params.set('source', source);
+  const s = await api('/api/summary?' + params);
+  $('summary').innerHTML = s.points.length
+    ? (s.source ? `<p class="muted" style="margin-top:0">Summary of ${esc(s.source)}` +
+        (s.translated ? ` · translated to ${esc($('lang-picker').selectedOptions[0].textContent)}` : '') +
+        '</p>' : '') +
+      '<ul>' + s.points.map(p => `<li>${esc(p)}</li>`).join('') + '</ul>' +
+      '<h3>Key terms</h3>' +
+      s.key_terms.map(t => `<span class="pill">${esc(t)}</span>`).join('')
+    : 'Upload notes first.';
 }
 
 async function refresh(){ renderDocs(await api('/api/stats')); }
@@ -575,7 +651,9 @@ async function ask(e){
   try{
     const response = await fetch('/api/ask/stream', {
       method:'POST', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({question:q, mode:answerMode})});
+      body:JSON.stringify({question:q, mode:answerMode,
+        lang:$('lang-picker').value,
+        source_id:$('source-picker').value || null})});
     if(!response.ok) throw new Error((await response.json()).error || 'Failed');
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
@@ -628,7 +706,9 @@ function toggleMic(){
   if(!SpeechRecognition) return;
   if(listening){ recognition.stop(); return; }
   recognition = new SpeechRecognition();
-  recognition.lang = 'en-IN';       // Indian English; handles Hinglish well
+  const pick = $('lang-picker').value;
+  recognition.lang = pick === 'hi' || pick === 'hinglish' ? 'hi-IN'
+    : pick === 'original' || pick === 'en' ? 'en-IN' : pick + '-IN';
   recognition.interimResults = true;
   recognition.continuous = false;
   const input = $('q'), btn = $('mic-btn');
@@ -681,7 +761,9 @@ function speak(text){
   speechSynthesis.cancel();
   const clean = text.replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim();
   const utterance = new SpeechSynthesisUtterance(clean);
-  utterance.lang = 'en-IN';
+  const lang = $('lang-picker').value;
+  utterance.lang = lang === 'hinglish' ? 'hi-IN'
+    : lang === 'original' ? 'en-IN' : lang + '-IN';
   utterance.rate = 1.02;
   speechSynthesis.speak(utterance);
 }
@@ -707,8 +789,22 @@ async function addYouTube(){
   const url = $('yt-url').value.trim();
   if(!url) return;
   try{
-    renderDocs(await api('/api/youtube', {url}));
+    const stats = await api('/api/youtube', {url});
+    renderDocs(stats);
     $('yt-url').value = '';
+    // Scope questions to this lecture straight away.
+    const doc = [...stats.documents].reverse()
+      .find(d => d.name === stats.added);
+    if(doc){
+      $('source-picker').value = doc.id;
+      sourceChanged();
+      showTab('chat', document.querySelector('[data-tab="chat"]'));
+      addMsg(`Lecture added: ${doc.name}. Ask me anything about this ` +
+             'video — answers will come only from its transcript. ' +
+             'Use the Language picker if you want answers or the ' +
+             'summary in another language.', 'bot');
+      $('q').focus();
+    }
   }catch(err){ alert(err.message); }
 }
 
@@ -781,14 +877,7 @@ async function showTab(name, btn){
   ['chat','summary','cards','quiz','mock']
     .forEach(t => $('tab-' + t).hidden = t !== name);
   try{
-    if(name === 'summary'){
-      const s = await api('/api/summary');
-      $('summary').innerHTML = s.points.length
-        ? '<ul>' + s.points.map(p => `<li>${esc(p)}</li>`).join('') + '</ul>' +
-          '<h3>Key terms</h3>' +
-          s.key_terms.map(t => `<span class="pill">${esc(t)}</span>`).join('')
-        : 'Upload notes first.';
-    }
+    if(name === 'summary') await loadSummary();
     if(name === 'cards'){
       cards = (await api('/api/flashcards')).cards;
       cardIdx = 0; flipped = false; renderCard();
@@ -891,6 +980,9 @@ async function submitMock(){
   }catch(err){ alert(err.message); }
 }
 
+const savedLang = localStorage.getItem('studymate-lang');
+if(savedLang && [...$('lang-picker').options].some(o => o.value === savedLang))
+  $('lang-picker').value = savedLang;
 refresh();
 loadHistory();
 </script>

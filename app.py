@@ -133,7 +133,12 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/stats":
                 self._send_json(self._stats())
             elif path == "/api/summary":
-                self._send_json(assistant.summary())
+                self._send_json(assistant.summary(
+                    lang=query.get("lang", ["original"])[0],
+                    source_id=query.get("source", [None])[0] or None))
+            elif path == "/api/languages":
+                import translate as tr
+                self._send_json({"languages": tr.LANGUAGES})
             elif path == "/api/flashcards":
                 cards = srs.annotate(assistant.flashcards(count=20))
                 self._send_json({"cards": cards,
@@ -249,7 +254,9 @@ class Handler(BaseHTTPRequestHandler):
         if history is None:
             history = store.state["history"]
         result = assistant.ask(question, history=history,
-                               mode=body.get("mode", "standard"))
+                               mode=body.get("mode", "standard"),
+                               lang=body.get("lang", "original"),
+                               source_id=body.get("source_id") or None)
         store.state["history"] = (store.state["history"] + [
             {"role": "user", "content": question},
             {"role": "assistant", "content": result["answer"]},

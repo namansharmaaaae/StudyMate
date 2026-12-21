@@ -119,6 +119,16 @@ sentences, which makes hallucination impossible by construction.
   breakdown and the questions you missed (with sources).
 - **More ingestion** — PDF, DOCX, PPTX, TXT, Markdown, photos/scans via OCR
   (optional), and YouTube lecture transcripts from a pasted link.
+- **Ask from one source** — scope questions and the summary to a single
+  document or YouTube lecture ("Ask from" picker); adding a lecture scopes
+  to it automatically, so you can interrogate just that video.
+- **Language picker** — answers and summaries in English, Hindi, Hinglish
+  (Roman-script Hindi), Bengali, Tamil, Telugu, Marathi, Gujarati, Punjabi,
+  Kannada, Malayalam, Urdu, Spanish, French or German, whatever language
+  the source is in. Cross-language questions work both ways (ask in English
+  about a Hindi lecture, or in Hindi about English notes). Translation uses
+  Google Translate's free endpoint with no API key; set
+  `STUDY_MATE_TRANSLATE=off` for fully offline mode.
 
 ## Design decisions (good viva material)
 

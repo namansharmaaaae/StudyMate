@@ -36,8 +36,8 @@ STOPWORDS = set(
     what which who whom how why where""".split()
 )
 
-TOKEN_RE = re.compile(r"[a-z0-9][a-z0-9\-']*")
-SENTENCE_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9])")
+TOKEN_RE = re.compile(r"[^\W_][\w\-']*", re.UNICODE)
+SENTENCE_RE = re.compile(r"(?<=[.!?।])\s+(?=[A-Z0-9ऀ-ॿঀ-৿஀-௿ఀ-౿])")
 
 
 def tokenize(text: str) -> list[str]:
@@ -302,14 +302,45 @@ class StudyAssistant:
         return f"{previous[-1]} {context_terms} {question}".strip()
 
     def ask(self, question: str, top_k: int = 4,
-            history: list[dict] | None = None, mode: str = "standard") -> dict:
+            history: list[dict] | None = None, mode: str = "standard",
+            lang: str = "original", source_id: str | None = None) -> dict:
+        """Answer a question, optionally scoped to one source document
+        (e.g. a single YouTube lecture) and translated into `lang`."""
+        import translate as tr
+
         mode = mode if mode in self.ANSWER_MODES else "standard"
         if not self.index:
             return {"answer": "Add some notes first, then ask me anything about them.",
                     "citations": [], "mode": "empty", "confidence": None,
                     "answer_mode": mode}
         search_query = self.rewrite_query(question, history)
-        hits = self.index.search(search_query, top_k=top_k, pool=max(12, top_k * 3))
+        # Cross-language questions: a Hindi question over English notes
+        # (or the reverse) retrieves far better translated to English,
+        # since the dense embedder is English-first. TF-IDF still sees
+        # the original terms via the combined query.
+        if tr.detect_script(search_query) != "en":
+            english, done = tr.translate(search_query, "en")
+            if done:
+                search_query = f"{search_query} {english}"
+        # Reverse direction: English question, Hindi lecture. Translate
+        # the question into the source document's language so TF-IDF
+        # terms actually overlap with the transcript.
+        scope_docs = [d for d in self.documents.values()
+                      if not source_id or d.doc_id == source_id]
+        if scope_docs:
+            doc_lang = tr.detect_script(
+                " ".join(p for d in scope_docs for p in d.pages)[:2000])
+            if doc_lang != "en" and tr.detect_script(question) == "en":
+                local, done = tr.translate(question, doc_lang)
+                if done:
+                    search_query = f"{search_query} {local}"
+        pool = 60 if source_id else max(12, top_k * 3)
+        hits = self.index.search(search_query, top_k=max(top_k, pool),
+                                 pool=pool)
+        if source_id:
+            hits = [h for h in hits if h[0].doc_id == source_id][:top_k]
+        else:
+            hits = hits[:top_k]
         # A hit counts only if at least one retriever is genuinely confident:
         # exact-term overlap for TF-IDF, or semantic similarity for dense.
         confident = hits and (
@@ -335,17 +366,24 @@ class StudyAssistant:
         ]
         confidence = self._confidence(hits)
         result = {"citations": citations, "confidence": confidence,
-                  "answer_mode": mode,
+                  "answer_mode": mode, "lang": lang,
+                  "source_id": source_id,
                   "rewritten_query": search_query if search_query != question else None}
+        answer, answer_mode = None, "extractive"
         if os.environ.get("OPENAI_API_KEY"):
             try:
-                return {**result, "answer": self._llm_answer(
-                    question, hits, history=history, mode=mode), "mode": "llm"}
+                answer = self._llm_answer(question, hits, history=history,
+                                          mode=mode)
+                answer_mode = "llm"
             except Exception:
-                pass  # fall back to extractive answering
-        return {**result,
-                "answer": self._extractive_answer(search_query, hits, mode=mode),
-                "mode": "extractive"}
+                answer = None  # fall back to extractive answering
+        if answer is None:
+            answer = self._extractive_answer(search_query, hits, mode=mode)
+        translated = False
+        if lang and lang != "original":
+            answer, translated = tr.translate(answer, lang)
+        return {**result, "answer": answer, "mode": answer_mode,
+                "translated": translated}
 
     def _confidence(self, hits) -> dict:
         """Calibrated-ish confidence from the top hit's component scores."""
@@ -470,11 +508,20 @@ class StudyAssistant:
                     pairs.append((sentence, f"{doc.name}, p.{page_no}"))
         return pairs
 
-    def summary(self, max_points: int = 8) -> dict:
-        if not self.documents:
-            return {"points": [], "key_terms": []}
-        sentences = split_sentences(self._all_text())
-        terms = key_terms(self._all_text(), limit=20)
+    def summary(self, max_points: int = 8, lang: str = "original",
+                source_id: str | None = None) -> dict:
+        """Extractive summary, optionally of one source only (e.g. a
+        YouTube lecture) and translated into `lang`."""
+        import translate as tr
+
+        docs = [d for d in self.documents.values()
+                if not source_id or d.doc_id == source_id]
+        if not docs:
+            return {"points": [], "key_terms": [], "lang": lang,
+                    "translated": False}
+        text = "\n".join(p for d in docs for p in d.pages)
+        sentences = split_sentences(text)
+        terms = key_terms(text, limit=20)
         term_set = {t.lower() for t in terms}
         scored = []
         for i, sentence in enumerate(sentences):
@@ -483,7 +530,13 @@ class StudyAssistant:
             scored.append((hits + position_bonus, i, sentence))
         scored.sort(reverse=True)
         points = [s for _, _, s in sorted(scored[:max_points], key=lambda x: x[1])]
-        return {"points": points, "key_terms": terms[:12]}
+        translated = False
+        if lang and lang != "original":
+            points, translated = tr.translate_many(points, lang)
+            terms, _ = tr.translate_many(terms[:12], lang)
+        return {"points": points, "key_terms": terms[:12], "lang": lang,
+                "translated": translated,
+                "source": docs[0].name if source_id else None}
 
     def flashcards(self, count: int = 8) -> list[dict]:
         """Definition-style cards first ('X is ...'), then cloze cards."""
