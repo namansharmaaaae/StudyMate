@@ -1,5 +1,8 @@
 # StudyMate — AI Study Assistant (RAG)
 
+**Live demo:** https://studymate-vc79.onrender.com (free tier — first
+load after idle can take up to a minute to wake)
+
 Upload your lecture notes or PDFs, ask questions in plain language, and get
 answers **grounded in your own material with page citations** — plus an
 automatic summary, flashcards, and a practice quiz.
