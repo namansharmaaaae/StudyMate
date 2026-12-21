@@ -262,7 +262,7 @@ class StudyAssistant:
                 for d in self.documents.values()
             ],
             "total_chunks": sum(len(d.chunks) for d in self.documents.values()),
-            "llm_enabled": bool(os.environ.get("OPENAI_API_KEY")),
+            "llm_enabled": bool(os.environ.get("OPENAI_API_KEY") or os.environ.get("GEMINI_API_KEY")),
             "retrieval": self._retrieval_info(),
         }
 
@@ -321,6 +321,27 @@ class StudyAssistant:
         r"^\s*(hi|hello|hey|namaste|नमस्ते)\b[^?]*$|"
         r"\b(can you (read|hear|see)|are you there)\b", re.IGNORECASE)
 
+    @staticmethod
+    def _summary_intent_score(question: str) -> int:
+        """Token-scored whole-document intent, so phrasing variations
+        ("give me the crux", "what all is covered here") route to the
+        summary without enumerating every regex."""
+        words = set(re.findall(r"[a-z]+", question.lower()))
+        summary_words = {"summary", "summarize", "summarise", "overview",
+                         "gist", "crux", "brief", "inside", "contents",
+                         "content", "topics", "covered", "covers",
+                         "about", "explain", "describe", "tell"}
+        doc_words = {"it", "this", "document", "notes", "transcript",
+                     "video", "lecture", "file", "pdf", "here", "inside"}
+        score = 0
+        if words & summary_words:
+            score += 1
+        if words & doc_words:
+            score += 1
+        if len(tokenize(question)) <= 2 and words & summary_words:
+            score += 1
+        return score
+
     def _intent_answer(self, question: str, lang: str,
                        source_id: str | None, mode: str) -> dict | None:
         import translate as tr
@@ -335,7 +356,8 @@ class StudyAssistant:
                       f"({sum(len(d.chunks) for d in docs)} chunks indexed). "
                       "Ask me anything about it, or ask for a summary.")
             kind = "greeting"
-        elif self._SUMMARY_INTENT.search(question):
+        elif self._SUMMARY_INTENT.search(question) or \
+                self._summary_intent_score(question) >= 2:
             summary = self.summary(lang="original", source_id=source_id)
             if not summary["points"]:
                 return None
@@ -403,11 +425,23 @@ class StudyAssistant:
             hits = [h for h in hits if h[0].doc_id == source_id][:top_k]
         else:
             hits = hits[:top_k]
-        # A hit counts only if at least one retriever is genuinely confident:
-        # exact-term overlap for TF-IDF, or semantic similarity for dense.
+        # Confidence policy (the "ask anything" fix): a strong signal
+        # answers normally; a weak-but-real signal answers best-effort
+        # with a low-confidence label instead of a dead end; only a
+        # question with essentially zero overlap with the material
+        # gets the honest no-match.
+        dense_threshold = getattr(self.index.embedder,
+                                  "dense_threshold", 0.30)
         confident = hits and (
             hits[0][2]["tfidf"] >= 0.05
-            or hits[0][2]["dense"] >= getattr(self.index.embedder, "dense_threshold", 0.30))
+            or hits[0][2]["dense"] >= dense_threshold)
+        semantic = bool(getattr(self.index.embedder, "semantic", False))
+        best_effort = hits and not confident and (
+            hits[0][2]["tfidf"] >= 0.03
+            or (semantic
+                and hits[0][2]["dense"] >= dense_threshold * 0.82))
+        if best_effort:
+            confident = True  # answer, labelled low by _confidence()
         if not confident:
             # Generic questions with almost no content words ("what's
             # inside it?") are really whole-document questions that
@@ -458,7 +492,7 @@ class StudyAssistant:
                   "source_id": source_id,
                   "rewritten_query": search_query if search_query != question else None}
         answer, answer_mode = None, "extractive"
-        if os.environ.get("OPENAI_API_KEY"):
+        if os.environ.get("OPENAI_API_KEY") or os.environ.get("GEMINI_API_KEY"):
             try:
                 answer = self._llm_answer(question, hits, history=history,
                                           mode=mode)
@@ -568,6 +602,22 @@ class StudyAssistant:
                 messages.append({"role": turn["role"], "content": turn["content"]})
         messages.append(
             {"role": "user", "content": f"Notes:\n{context}\n\nQuestion: {question}"})
+        if os.environ.get("GEMINI_API_KEY"):
+            # Free-tier friendly: Gemini Flash via the public API.
+            model = os.environ.get("GEMINI_MODEL", "gemini-2.0-flash")
+            prompt = "\n\n".join(
+                f"{m['role']}: {m['content']}" for m in messages)
+            payload = {"contents": [{"parts": [{"text": prompt}]}],
+                       "generationConfig": {"temperature": 0.2}}
+            req = urllib.request.Request(
+                f"https://generativelanguage.googleapis.com/v1beta/models/"
+                f"{model}:generateContent",
+                data=json.dumps(payload).encode(),
+                headers={"Content-Type": "application/json",
+                         "x-goog-api-key": os.environ["GEMINI_API_KEY"]})
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                data = json.loads(resp.read())
+            return data["candidates"][0]["content"]["parts"][0]["text"].strip()
         payload = {
             "model": os.environ.get("OPENAI_MODEL", "gpt-4o-mini"),
             "messages": messages,

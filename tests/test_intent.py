@@ -34,6 +34,18 @@ class TestIntentAnswers(unittest.TestCase):
         self.assertEqual(result["mode"], "greeting")
         self.assertIn("project.txt", result["answer"])
 
+    def test_many_phrasings_route_to_summary(self):
+        for q in ("give me the crux", "what all is covered here",
+                  "brief me on this", "describe the contents",
+                  "explain this document", "topics covered?"):
+            result = self.assistant.ask(q)
+            self.assertIn(result["mode"],
+                          ("summary-intent", "summary-fallback"), q)
+
+    def test_off_topic_still_admits_no_match(self):
+        result = self.assistant.ask("What is the capital of France?")
+        self.assertEqual(result["mode"], "no-match")
+
     def test_normal_question_still_retrieves(self):
         result = self.assistant.ask("What does Whisper do?")
         self.assertNotEqual(result["mode"], "no-match")

@@ -57,9 +57,13 @@ and every citation shows its TF-IDF and dense component scores.
 ### Optional: LLM-generated answers
 
 ```bash
+export GEMINI_API_KEY=...        # free tier: aistudio.google.com/apikey
+# or
 export OPENAI_API_KEY=sk-...
 python3 app.py
 ```
+
+On Render, add `GEMINI_API_KEY` under the service's Environment tab.
 
 Retrieval stays the same; the retrieved chunks are sent to the LLM with an
 instruction to answer only from the notes and cite sources. Without a key,
