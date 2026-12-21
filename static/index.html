@@ -307,6 +307,84 @@
   .grades{display:flex; gap:8px; justify-content:center; margin-top:14px}
   .timer{font-variant-numeric:tabular-nums; font-weight:600}
   .score-big{font-size:34px; font-weight:650; letter-spacing:-.02em}
+
+  /* ---------- premium micro-interactions ---------- */
+  .topnav{display:flex;gap:2px;margin-left:18px}
+  .topnav a{color:var(--muted);text-decoration:none;font-size:14px;font-weight:550;
+    padding:6px 11px;border-radius:8px;transition:color .18s var(--ease),background .18s var(--ease)}
+  .topnav a:hover{color:var(--text);background:var(--surface-2)}
+  .topnav a.active{color:var(--text);background:var(--surface-2)}
+  @media(max-width:760px){.topnav{display:none}}
+  .view{animation:viewin .45s var(--ease) both}
+  @keyframes viewin{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  /* landing */
+  .hero{max-width:1120px;margin:0 auto;padding:84px 24px 40px}
+  .hero .kicker{font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+  .hero h1{font-size:clamp(42px,7vw,76px);line-height:1.02;letter-spacing:-.035em;margin:16px 0 20px;font-weight:680;max-width:820px}
+  .hero p{font-size:19px;color:var(--muted);max-width:640px;margin:0 0 32px}
+  .hero-cta{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+  .btn-big{padding:14px 26px;border-radius:12px;font-size:16px}
+  .feature-grid{max-width:1120px;margin:0 auto;padding:28px 24px 80px;display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+  .feature{background:var(--surface);border:1px solid var(--border);border-radius:16px;
+    padding:24px;box-shadow:var(--shadow);transition:transform .35s var(--ease),border-color .35s var(--ease)}
+  .feature:hover{transform:translateY(-4px);border-color:var(--border-strong)}
+  .feature h3{margin:0 0 8px;font-size:16px;letter-spacing:-.01em}
+  .feature p{margin:0;color:var(--muted);font-size:14.5px}
+  .feature .num{font-size:12px;color:var(--faint);font-weight:650;letter-spacing:.08em}
+  /* 1+4 toggle squash + tap pill glide */
+  .tabs,.modes{position:relative}
+  .tabs button,.modes button{position:relative;z-index:1;transition:color .25s var(--ease)}
+  .tabs button.active,.modes button.active{background:transparent;box-shadow:none}
+  .glider{position:absolute;top:3px;left:3px;height:calc(100% - 6px);border-radius:8px;
+    background:var(--surface);box-shadow:0 1px 3px rgba(0,0,0,.10),0 4px 14px -6px rgba(0,0,0,.18);
+    transition:transform .45s cubic-bezier(.34,1.4,.4,1),width .45s cubic-bezier(.34,1.4,.4,1);z-index:0}
+  .modes .glider{border-radius:6px}
+  .squash{animation:squash .38s cubic-bezier(.34,1.6,.4,1)}
+  @keyframes squash{0%{transform:scale(1,1)}35%{transform:scale(1.12,.82)}65%{transform:scale(.96,1.05)}100%{transform:scale(1,1)}}
+  /* 2 hold to confirm */
+  .hold{position:relative;overflow:hidden;isolation:isolate}
+  .hold::before{content:"";position:absolute;inset:0;background:var(--bad-bg);
+    transform:scaleX(0);transform-origin:left;transition:transform .9s linear;z-index:-1}
+  .hold.holding::before{transform:scaleX(1)}
+  .hold.holding{color:var(--bad)}
+  /* 3 magnetic */
+  .magnetic{will-change:transform}
+  /* 5 skeleton handoff */
+  .skeleton{display:grid;gap:12px}
+  .skl{height:16px;border-radius:8px;background:linear-gradient(100deg,var(--surface-2) 40%,var(--border) 50%,var(--surface-2) 60%);
+    background-size:200% 100%;animation:shimmer 1.2s linear infinite}
+  @keyframes shimmer{from{background-position:180% 0}to{background-position:-20% 0}}
+  .handoff{animation:viewin .5s var(--ease) both}
+  /* 6 button to progress */
+  .btn-progress{position:relative;overflow:hidden}
+  .btn-progress .fill{position:absolute;inset:0;background:color-mix(in srgb,var(--text) 14%,transparent);
+    transform:scaleX(0);transform-origin:left;transition:transform .3s var(--ease)}
+  .btn-progress .label{position:relative;z-index:1}
+  /* 7 origin-aware menu */
+  .menu-wrap{position:relative}
+  .menu{position:absolute;right:0;top:calc(100% + 8px);min-width:210px;background:var(--surface);
+    border:1px solid var(--border);border-radius:14px;box-shadow:0 18px 44px -16px rgba(0,0,0,.25);
+    padding:6px;z-index:30;transform-origin:top right;opacity:0;transform:scale(.86) translateY(-6px);
+    pointer-events:none;transition:opacity .22s var(--ease),transform .32s cubic-bezier(.34,1.35,.4,1)}
+  .menu.open{opacity:1;transform:none;pointer-events:auto}
+  .menu a{display:flex;justify-content:space-between;padding:9px 11px;border-radius:9px;
+    color:var(--text);text-decoration:none;font-size:14px}
+  .menu a:hover{background:var(--surface-2)}
+  /* 8 search expand */
+  .composer{transition:border-color .25s var(--ease),box-shadow .35s var(--ease),transform .35s var(--ease),padding .35s var(--ease)}
+  .composer:focus-within{transform:scale(1.012);padding-top:8px;padding-bottom:8px;
+    box-shadow:0 14px 38px -18px rgba(0,0,0,.28),0 0 0 3px color-mix(in srgb,var(--text) 7%,transparent)}
+  /* 9 velocity tilt */
+  .flash{will-change:transform}
+  /* 10 liquid heart */
+  .heart-btn{background:transparent;border:0;padding:4px;cursor:pointer;line-height:0}
+  .heart-btn svg{width:19px;height:19px;overflow:visible}
+  .heart-btn .heart-bg{fill:none;stroke:var(--faint);stroke-width:1.8}
+  .heart-btn .heart-fill{fill:#e11d48;clip-path:inset(100% 0 0 0);transition:clip-path .55s cubic-bezier(.34,1.3,.4,1)}
+  .heart-btn.saved .heart-fill{clip-path:inset(0 0 0 0)}
+  .heart-btn.saved .heart-bg{stroke:#e11d48}
+  .msg-actions{display:flex;gap:4px;align-items:center;margin-top:8px}
   @media (prefers-reduced-motion: reduce){
     *,*::before,*::after{animation-duration:.01ms !important; transition-duration:.01ms !important}
   }
@@ -318,12 +396,53 @@
   <div class="bar">
     <div class="logo">S</div>
     <div class="wordmark">StudyMate</div>
+    <nav class="topnav" aria-label="Pages">
+      <a href="#/home" data-route="home">Home</a>
+      <a href="#/ask" data-route="chat">Ask</a>
+      <a href="#/summary" data-route="summary">Summary</a>
+      <a href="#/flashcards" data-route="cards">Flashcards</a>
+      <a href="#/quiz" data-route="quiz">Quiz</a>
+      <a href="#/mock" data-route="mock">Mock test</a>
+    </nav>
     <div class="spacer"></div>
+    <div class="menu-wrap">
+      <button type="button" class="ghost" id="export-btn" onclick="toggleMenu(event)">Export</button>
+      <div class="menu" id="export-menu" role="menu">
+        <a href="/api/export?kind=flashcards">Flashcards <span>Anki</span></a>
+        <a href="/api/export?kind=summary">Summary <span>.md</span></a>
+        <a href="/api/export?kind=quiz">Quiz <span>.md</span></a>
+      </div>
+    </div>
     <div class="hint">Answers grounded in your notes, with citations</div>
   </div>
 </header>
 
-<main>
+
+<section id="view-home" class="view" hidden>
+  <div class="hero">
+    <div class="kicker">AI study assistant · RAG</div>
+    <h1>Your notes, answering back.</h1>
+    <p>Upload notes, PDFs or a YouTube lecture. Ask by typing or voice, in
+       English, Hindi or Hinglish — every answer is grounded in your own
+       material, with page citations.</p>
+    <div class="hero-cta">
+      <button class="btn-big magnetic" onclick="go('chat')">Start studying</button>
+      <button class="btn-big ghost magnetic" onclick="go('chat');loadSample()">Try sample notes</button>
+    </div>
+  </div>
+  <div class="feature-grid">
+    <div class="feature"><div class="num">01</div><h3>Ask anything</h3>
+      <p>Hybrid TF-IDF + FAISS retrieval with cross-encoder re-ranking and honest “not in your notes” answers.</p></div>
+    <div class="feature"><div class="num">02</div><h3>Voice + languages</h3>
+      <p>Speak your question, edit the transcript, send. Answers and summaries in 15 languages, including Hinglish.</p></div>
+    <div class="feature"><div class="num">03</div><h3>YouTube lectures</h3>
+      <p>Paste a link and interrogate just that video — summary, questions and citations from its transcript.</p></div>
+    <div class="feature"><div class="num">04</div><h3>Remember it</h3>
+      <p>SM-2 spaced-repetition flashcards, quizzes with weak-topic tracking, and timed mock tests.</p></div>
+  </div>
+</section>
+
+<main id="view-app" class="view">
   <aside class="panel panel-pad">
     <h2>Library</h2>
     <p class="lede">Add notes or a PDF. Everything is processed locally.</p>
@@ -336,7 +455,7 @@
     <input id="file" type="file" accept=".pdf,.txt,.md,.docx,.pptx,.png,.jpg,.jpeg,.webp" hidden>
 
     <div class="or">or</div>
-    <button class="ghost sample" onclick="loadSample()">Try the sample notes</button>
+    <button class="ghost sample btn-progress" id="sample-btn" onclick="loadSample()"><span class="fill"></span><span class="label">Try the sample notes</span></button>
 
     <div id="docs"><p class="empty">No documents yet.</p></div>
     <p id="status"></p>
@@ -346,7 +465,7 @@
       <div class="row">
         <input class="text-input" id="yt-url" type="url"
                placeholder="Paste a YouTube link…">
-        <button class="ghost" onclick="addYouTube()">Add</button>
+        <button class="ghost btn-progress" id="yt-btn" onclick="addYouTube()"><span class="fill"></span><span class="label">Add</span></button>
       </div>
     </div>
 
@@ -393,7 +512,7 @@
           <button type="button" class="quiet voice-toggle" id="speak-toggle"
                   aria-pressed="false" onclick="toggleSpeak(this)"
                   title="Read answers aloud">Read aloud</button>
-          <button type="button" class="quiet" onclick="clearHistory()">Clear chat</button>
+          <button type="button" class="quiet hold" id="clear-btn" title="Press and hold to clear">Hold to clear chat</button>
         </span>
       </div>
       <div class="pickers">
@@ -436,7 +555,7 @@
             <path d="M12 19v3"></path>
           </svg>
         </button>
-        <button type="submit" id="ask-btn">Ask</button>
+        <button type="submit" id="ask-btn" class="magnetic">Ask</button>
       </form>
       <p class="hint-line" id="voice-hint" hidden></p>
     </div>
@@ -562,8 +681,10 @@ async function loadSummary(){
 
 async function refresh(){ renderDocs(await api('/api/stats')); }
 async function loadSample(){
-  try{ renderDocs(await api('/api/sample', {})); }
-  catch(e){ alert(e.message); }
+  const btn = $('sample-btn');
+  progressStart(btn, 'Loading…');
+  try{ renderDocs(await api('/api/sample', {})); progressDone(btn, 'Loaded'); }
+  catch(e){ progressReset(btn); alert(e.message); }
 }
 async function removeDoc(id){ renderDocs(await api('/api/remove', {id})); }
 
@@ -616,6 +737,26 @@ function addMsg(text, cls, citations, confidence){
     el.append(document.createTextNode(c.excerpt));
     div.append(el);
   });
+  if(cls === 'bot' && text){
+    const actions = document.createElement('div');
+    actions.className = 'msg-actions';
+    const saved = JSON.parse(localStorage.getItem('studymate-saved') || '[]');
+    const heart = document.createElement('button');
+    heart.type = 'button';
+    heart.className = 'heart-btn' + (saved.includes(text) ? ' saved' : '');
+    heart.title = 'Save this answer';
+    heart.setAttribute('aria-label', 'Save this answer');
+    heart.innerHTML = '<svg viewBox="0 0 24 24"><path class="heart-fill" d="M12 21s-7.5-4.9-10-9.3C.4 8.6 2.3 5 5.8 5c2 0 3.4 1.1 4.2 2.4h4C14.8 6.1 16.2 5 18.2 5c3.5 0 5.4 3.6 3.8 6.7C19.5 16.1 12 21 12 21z" transform="scale(.92) translate(1,0)"/><path class="heart-bg" d="M12 20.5S5 16 2.7 11.9C1.3 9.3 3 6 6 6c1.9 0 3.2 1 4 2.2l2 2.6 2-2.6C14.8 7 16.1 6 18 6c3 0 4.7 3.3 3.3 5.9C19 16 12 20.5 12 20.5z"/></svg>';
+    heart.onclick = () => {
+      const list = JSON.parse(localStorage.getItem('studymate-saved') || '[]');
+      const i = list.indexOf(text);
+      if(i >= 0) list.splice(i, 1); else list.push(text);
+      localStorage.setItem('studymate-saved', JSON.stringify(list));
+      heart.classList.toggle('saved', i < 0);
+    };
+    actions.append(heart);
+    div.append(actions);
+  }
   if(confidence && confidence.level !== 'none'){
     const chip = document.createElement('span');
     chip.className = 'conf ' + confidence.level;
@@ -804,8 +945,11 @@ async function loadHistory(){
 async function addYouTube(){
   const url = $('yt-url').value.trim();
   if(!url) return;
+  const btn = $('yt-btn');
+  progressStart(btn, 'Fetching…');
   try{
     const stats = await api('/api/youtube', {url});
+    progressDone(btn, 'Added');
     renderDocs(stats);
     $('yt-url').value = '';
     // Scope questions to this lecture straight away.
@@ -821,7 +965,7 @@ async function addYouTube(){
              'summary in another language.', 'bot');
       $('q').focus();
     }
-  }catch(err){ alert(err.message); }
+  }catch(err){ progressReset(btn); alert(err.message); }
 }
 
 function renderProgress(report){
@@ -888,17 +1032,29 @@ function moveCard(d){
 }
 
 async function showTab(name, btn){
+  const routeName = {chat:'ask', summary:'summary', cards:'flashcards',
+                     quiz:'quiz', mock:'mock'}[name];
+  if(routeName && location.hash !== '#/' + routeName)
+    history.replaceState(null, '', '#/' + routeName);
+  document.querySelectorAll('.topnav a').forEach(a =>
+    a.classList.toggle('active', a.dataset.route === name));
   document.querySelectorAll('.tabs button')
     .forEach(b => b.classList.toggle('active', b === btn));
   ['chat','summary','cards','quiz','mock']
     .forEach(t => $('tab-' + t).hidden = t !== name);
+  const skeleton = '<div class="skeleton">' +
+    '<div class="skl" style="width:92%"></div><div class="skl" style="width:78%"></div>' +
+    '<div class="skl" style="width:85%"></div><div class="skl" style="width:55%"></div></div>';
   try{
-    if(name === 'summary') await loadSummary();
+    if(name === 'summary'){ $('summary').innerHTML = skeleton; await loadSummary();
+      $('summary').classList.remove('handoff'); void $('summary').offsetWidth;
+      $('summary').classList.add('handoff'); }
     if(name === 'cards'){
       cards = (await api('/api/flashcards')).cards;
       cardIdx = 0; flipped = false; renderCard();
     }
     if(name === 'quiz'){
+      $('quiz').innerHTML = skeleton;
       const qs = (await api('/api/quiz')).questions;
       $('quiz').innerHTML = qs.length
         ? qs.map((q, i) => `
@@ -911,6 +1067,8 @@ async function showTab(name, btn){
               <p class="muted" style="font-size:12.5px">Source: ${esc(q.source || '')}</p>
             </div>`).join('')
         : 'Upload notes first.';
+      $('quiz').classList.remove('handoff'); void $('quiz').offsetWidth;
+      $('quiz').classList.add('handoff');
     }
   }catch(err){ alert(err.message); }
 }
@@ -996,11 +1154,153 @@ async function submitMock(){
   }catch(err){ alert(err.message); }
 }
 
+
+/* ---------- premium micro-interactions + multi-page routing ---------- */
+const ROUTES = {home:'home', ask:'chat', chat:'chat', summary:'summary',
+                flashcards:'cards', cards:'cards', quiz:'quiz', mock:'mock'};
+const ROUTE_NAME = {chat:'ask', summary:'summary', cards:'flashcards',
+                    quiz:'quiz', mock:'mock'};
+function go(tab){ location.hash = '#/' + (ROUTE_NAME[tab] || tab); }
+function route(){
+  const key = (location.hash.replace('#/', '') || 'home').toLowerCase();
+  const tab = ROUTES[key] || 'home';
+  $('view-home').hidden = tab !== 'home';
+  $('view-app').hidden = tab === 'home';
+  document.querySelectorAll('.topnav a').forEach(a =>
+    a.classList.toggle('active', a.dataset.route === tab));
+  if(tab !== 'home'){
+    const btn = document.querySelector(`[data-tab="${tab}"]`);
+    showTab(tab, btn);
+    requestAnimationFrame(() => moveGlider(document.querySelector('.tabs')));
+  }
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+window.addEventListener('hashchange', route);
+
+/* 1+4: toggle squash + tap pill glide */
+function moveGlider(container){
+  if(!container) return;
+  let glider = container.querySelector('.glider');
+  if(!glider){
+    glider = document.createElement('span');
+    glider.className = 'glider';
+    container.prepend(glider);
+  }
+  const active = container.querySelector('button.active');
+  if(!active) return;
+  glider.style.width = active.offsetWidth + 'px';
+  glider.style.transform = `translateX(${active.offsetLeft - 3}px)`;
+}
+document.querySelectorAll('.tabs, .modes').forEach(container => {
+  container.addEventListener('click', e => {
+    const btn = e.target.closest('button');
+    if(!btn) return;
+    btn.classList.remove('squash'); void btn.offsetWidth;
+    btn.classList.add('squash');
+    requestAnimationFrame(() => moveGlider(container));
+  });
+});
+window.addEventListener('resize', () =>
+  document.querySelectorAll('.tabs, .modes').forEach(moveGlider));
+
+/* 2: hold to confirm (clear chat) */
+(function(){
+  const btn = $('clear-btn');
+  if(!btn) return;
+  let timer = null;
+  const start = e => {
+    e.preventDefault();
+    btn.classList.add('holding');
+    timer = setTimeout(() => { btn.classList.remove('holding'); clearHistory(); }, 900);
+  };
+  const cancel = () => { btn.classList.remove('holding'); clearTimeout(timer); };
+  btn.addEventListener('pointerdown', start);
+  ['pointerup','pointerleave','pointercancel'].forEach(ev =>
+    btn.addEventListener(ev, cancel));
+})();
+
+/* 3: magnetic buttons */
+document.querySelectorAll('.magnetic').forEach(btn => {
+  btn.addEventListener('pointermove', e => {
+    const r = btn.getBoundingClientRect();
+    const x = e.clientX - r.left - r.width / 2;
+    const y = e.clientY - r.top - r.height / 2;
+    btn.style.transform = `translate(${x * .18}px, ${y * .28}px)`;
+  });
+  btn.addEventListener('pointerleave', () => {
+    btn.style.transition = 'transform .45s cubic-bezier(.34,1.45,.4,1)';
+    btn.style.transform = '';
+    setTimeout(() => btn.style.transition = '', 460);
+  });
+});
+
+/* 6: button to progress */
+function progressStart(btn, label){
+  if(!btn) return;
+  btn.disabled = true;
+  btn.querySelector('.label').textContent = label;
+  const fill = btn.querySelector('.fill');
+  fill.style.transition = 'transform 2.4s cubic-bezier(.22,.61,.36,1)';
+  fill.style.transform = 'scaleX(.82)';
+}
+function progressDone(btn, label){
+  if(!btn) return;
+  const fill = btn.querySelector('.fill');
+  fill.style.transition = 'transform .3s var(--ease)';
+  fill.style.transform = 'scaleX(1)';
+  btn.querySelector('.label').textContent = label + ' ✓';
+  setTimeout(() => progressReset(btn), 1400);
+}
+function progressReset(btn){
+  if(!btn) return;
+  btn.disabled = false;
+  btn.querySelector('.fill').style.transform = 'scaleX(0)';
+  btn.querySelector('.label').textContent =
+    btn.id === 'yt-btn' ? 'Add' : 'Try the sample notes';
+}
+
+/* 7: origin-aware menu */
+function toggleMenu(e){
+  e.stopPropagation();
+  $('export-menu').classList.toggle('open');
+}
+document.addEventListener('click', e => {
+  if(!e.target.closest('.menu-wrap'))
+    $('export-menu').classList.remove('open');
+});
+
+/* 9: velocity tilt on the flashcard */
+(function(){
+  const card = $('flash');
+  if(!card) return;
+  let lastX = null, lastT = 0;
+  card.addEventListener('pointermove', e => {
+    const r = card.getBoundingClientRect();
+    const px = (e.clientX - r.left) / r.width - .5;
+    const py = (e.clientY - r.top) / r.height - .5;
+    const now = performance.now();
+    const velocity = lastX === null ? 0 :
+      Math.max(-1, Math.min(1, (e.clientX - lastX) / Math.max(now - lastT, 1) / 2));
+    lastX = e.clientX; lastT = now;
+    card.style.transition = 'transform .12s ease-out';
+    card.style.transform =
+      `rotateY(${px * 10 + velocity * 7}deg) rotateX(${-py * 8}deg)`;
+  });
+  card.addEventListener('pointerleave', () => {
+    lastX = null;
+    card.style.transition = 'transform .55s cubic-bezier(.34,1.4,.4,1)';
+    card.style.transform = '';
+  });
+})();
+
 const savedLang = localStorage.getItem('studymate-lang');
 if(savedLang && [...$('lang-picker').options].some(o => o.value === savedLang))
   $('lang-picker').value = savedLang;
 refresh();
 loadHistory();
+route();
+requestAnimationFrame(() =>
+  document.querySelectorAll('.tabs, .modes').forEach(moveGlider));
 </script>
 </body>
 </html>
