@@ -262,7 +262,7 @@ class StudyAssistant:
                 for d in self.documents.values()
             ],
             "total_chunks": sum(len(d.chunks) for d in self.documents.values()),
-            "llm_enabled": bool(os.environ.get("OPENAI_API_KEY") or os.environ.get("GEMINI_API_KEY")),
+            "llm_enabled": any(os.environ.get(k) for k in ("OPENAI_API_KEY","GEMINI_API_KEY","GROQ_API_KEY","XAI_API_KEY")),
             "retrieval": self._retrieval_info(),
         }
 
@@ -492,7 +492,7 @@ class StudyAssistant:
                   "source_id": source_id,
                   "rewritten_query": search_query if search_query != question else None}
         answer, answer_mode = None, "extractive"
-        if os.environ.get("OPENAI_API_KEY") or os.environ.get("GEMINI_API_KEY"):
+        if any(os.environ.get(k) for k in ("OPENAI_API_KEY","GEMINI_API_KEY","GROQ_API_KEY","XAI_API_KEY")):
             try:
                 answer = self._llm_answer(question, hits, history=history,
                                           mode=mode)
@@ -618,16 +618,29 @@ class StudyAssistant:
             with urllib.request.urlopen(req, timeout=30) as resp:
                 data = json.loads(resp.read())
             return data["candidates"][0]["content"]["parts"][0]["text"].strip()
+        # OpenAI-compatible providers: OpenAI, Groq (free tier, Llama),
+        # xAI Grok. First key found wins; LLM_MODEL overrides the model.
+        providers = [
+            ("GROQ_API_KEY", "https://api.groq.com/openai/v1/chat/completions",
+             "llama-3.3-70b-versatile"),
+            ("XAI_API_KEY", "https://api.x.ai/v1/chat/completions",
+             "grok-3-mini"),
+            ("OPENAI_API_KEY", "https://api.openai.com/v1/chat/completions",
+             "gpt-4o-mini"),
+        ]
+        key_name, url, default_model = next(
+            p for p in providers if os.environ.get(p[0]))
         payload = {
-            "model": os.environ.get("OPENAI_MODEL", "gpt-4o-mini"),
+            "model": os.environ.get("LLM_MODEL")
+                     or os.environ.get("OPENAI_MODEL", default_model),
             "messages": messages,
             "temperature": 0.2,
         }
         req = urllib.request.Request(
-            "https://api.openai.com/v1/chat/completions",
+            url,
             data=json.dumps(payload).encode(),
             headers={"Content-Type": "application/json",
-                     "Authorization": f"Bearer {os.environ['OPENAI_API_KEY']}"},
+                     "Authorization": f"Bearer {os.environ[key_name]}"},
         )
         with urllib.request.urlopen(req, timeout=30) as resp:
             data = json.loads(resp.read())
