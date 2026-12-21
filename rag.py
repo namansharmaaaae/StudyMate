@@ -413,7 +413,8 @@ class StudyAssistant:
             # inside it?") are really whole-document questions that
             # slipped past the intent regex — answer with the summary
             # instead of a dead end.
-            if len(tokenize(question)) <= 3:
+            if len(tokenize(question)) <= 1 or re.search(
+                    r"\b(inside|contents?|topics?)\b", question, re.I):
                 summary = self.summary(lang=lang, source_id=source_id)
                 if summary["points"]:
                     names = ", ".join(
