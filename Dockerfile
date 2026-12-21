@@ -20,5 +20,11 @@ RUN python -c "from fastembed import TextEmbedding; \
     list(TextEmbedding(model_name='BAAI/bge-small-en-v1.5').embed(['warm up']))"
 ENV PORT=8000
 ENV STUDY_MATE_EMBEDDER=fastembed
+# Render free tier is 512 MB: the neural cross-encoder reranker plus
+# the embedding model plus OCR exceeds it and the instance restarts.
+# Lexical reranking keeps the hosted copy inside the limit; semantic
+# embeddings (the part that fixes paraphrased questions) stay on.
+ENV STUDY_MATE_RERANKER=lexical
+ENV STUDY_MATE_OCR_WORKERS=2
 EXPOSE 8000
 CMD ["python", "app.py"]

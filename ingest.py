@@ -76,13 +76,27 @@ def ocr_pdf_pages(data: bytes) -> list[str]:
             "`py -m pip install pytesseract pdf2image Pillow` plus the "
             "Tesseract and Poppler programs installed."
         ) from exc
-    images = convert_from_bytes(data, dpi=150)
-    # Pages OCR in parallel: tesseract is a subprocess, so threads
-    # genuinely help even under the GIL. On a throttled free-tier CPU
-    # this is the difference between timing out and finishing.
+    # Render + OCR a few pages at a time: holding every page image of
+    # a 30-page scan in RAM at once blew Render free tier's 512 MB.
+    # Pages OCR in parallel within a batch (tesseract is a subprocess,
+    # so threads genuinely help even under the GIL).
+    import os
     from concurrent.futures import ThreadPoolExecutor
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        return list(pool.map(lambda im: _ocr(pytesseract, im), images))
+    workers = max(1, int(os.environ.get("STUDY_MATE_OCR_WORKERS", "4")))
+    pages: list[str] = []
+    page_no = 1
+    while True:
+        images = convert_from_bytes(
+            data, dpi=150, first_page=page_no,
+            last_page=page_no + workers - 1)
+        if not images:
+            break
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            pages.extend(pool.map(lambda im: _ocr(pytesseract, im), images))
+        if len(images) < workers:
+            break
+        page_no += workers
+    return pages
 
 
 def _ocr(pytesseract, image) -> str:
