@@ -638,6 +638,7 @@ document.querySelectorAll('#modes button').forEach(btn => {
 
 async function ask(e){
   e.preventDefault();
+  if(listening) toggleMic();   // sending closes the mic first
   const q = $('q').value.trim();
   if(!q) return;
   $('q').value = '';
@@ -704,48 +705,63 @@ if(!SpeechRecognition){
 
 function toggleMic(){
   if(!SpeechRecognition) return;
-  if(listening){ recognition.stop(); return; }
+  const input = $('q'), btn = $('mic-btn');
+  if(listening){
+    // User closed the mic: stop and leave the transcript in the box
+    // for editing. Nothing is sent until they press Ask / Enter.
+    listening = false;
+    recognition.stop();
+    btn.classList.remove('listening');
+    btn.title = 'Ask by voice';
+    input.placeholder = 'Ask a question about your notes…';
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+    return;
+  }
   recognition = new SpeechRecognition();
   const pick = $('lang-picker').value;
   recognition.lang = pick === 'hi' || pick === 'hinglish' ? 'hi-IN'
     : pick === 'original' || pick === 'en' ? 'en-IN' : pick + '-IN';
   recognition.interimResults = true;
-  recognition.continuous = false;
-  const input = $('q'), btn = $('mic-btn');
+  recognition.continuous = true;   // keep listening until mic is closed
   const before = input.value.trim();
   let finalText = '';
   recognition.onstart = () => {
     listening = true;
     btn.classList.add('listening');
-    btn.title = 'Listening… click to stop';
-    input.placeholder = 'Listening… speak now';
+    btn.title = 'Listening… click mic again to stop, then edit and send';
+    input.placeholder = 'Listening… speak, then tap the mic to stop';
     if(window.speechSynthesis) speechSynthesis.cancel();
   };
   recognition.onresult = event => {
     let interim = '';
-    for(const result of event.results){
-      if(result.isFinal) finalText += result[0].transcript;
+    for(let i = event.resultIndex; i < event.results.length; i++){
+      const result = event.results[i];
+      if(result.isFinal) finalText += result[0].transcript + ' ';
       else interim += result[0].transcript;
     }
-    input.value = [before, finalText || interim].filter(Boolean).join(' ');
+    input.value = [before, (finalText + interim).trim()]
+      .filter(Boolean).join(' ');
   };
   recognition.onerror = event => {
     if(event.error === 'not-allowed' || event.error === 'service-not-allowed'){
+      listening = false;
+      btn.classList.remove('listening');
       alert('Microphone access was blocked. Allow the microphone for ' +
-            'localhost in your browser settings, then try again.');
-    }else if(event.error === 'no-speech'){
-      input.placeholder = 'Did not catch that — tap the mic and try again';
+            'this site in your browser settings, then try again.');
     }
+    // 'no-speech' / 'aborted' are handled by onend restarting below.
   };
   recognition.onend = () => {
-    listening = false;
+    // Chrome ends recognition after a pause even in continuous mode.
+    // If the user has not closed the mic, quietly restart it so a
+    // thinking pause does not cut them off mid-question.
+    if(listening){
+      try{ recognition.start(); return; }catch(e){ /* fall through */ }
+    }
     btn.classList.remove('listening');
     btn.title = 'Ask by voice';
     input.placeholder = 'Ask a question about your notes…';
-    if(finalText.trim()){
-      input.value = [before, finalText.trim()].filter(Boolean).join(' ');
-      ask(new Event('submit'));   // hands-free: spoken question is sent
-    }
   };
   recognition.start();
 }
