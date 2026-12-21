@@ -23,7 +23,9 @@ import base64
 import io
 import json
 import os
+import threading
 import time
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -52,6 +54,35 @@ def _persist_library() -> None:
 
 
 _restore_library()
+
+# Background jobs for slow ingestion (scanned-PDF OCR). A 15-page scan
+# can take minutes on a free-tier CPU — far past any proxy timeout —
+# so the upload returns immediately and the UI polls for completion.
+jobs: dict[str, dict] = {}
+
+
+def _run_ocr_job(job_id: str, name: str, data: bytes) -> None:
+    try:
+        pages = ingest.ocr_pdf_pages(data)
+        if not any(p.strip() for p in pages):
+            raise RuntimeError("OCR found no readable text in that PDF.")
+        doc = assistant.add_document(name, pages)
+        _persist_library()
+        jobs[job_id] = {"status": "done", "added": doc.name,
+                        "pages": len(doc.pages), "chunks": len(doc.chunks)}
+    except Exception as exc:
+        jobs[job_id] = {"status": "error", "error": str(exc)}
+
+
+def pdf_text_pages(data: bytes) -> list[str] | None:
+    """Text-layer pages, or None if the PDF is scanned (needs OCR)."""
+    try:
+        from pypdf import PdfReader
+    except ImportError:
+        return None
+    reader = PdfReader(io.BytesIO(data))
+    pages = [(page.extract_text() or "") for page in reader.pages]
+    return pages if any(p.strip() for p in pages) else None
 
 
 def extract_pdf_pages(data: bytes) -> list[str]:
@@ -132,6 +163,14 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.write(html)
             elif path == "/api/stats":
                 self._send_json(self._stats())
+            elif path == "/api/job":
+                job = jobs.get(query.get("id", [""])[0])
+                if job is None:
+                    self._send_json({"error": "unknown job"}, 404)
+                elif job["status"] == "done":
+                    self._send_json({**job, **self._stats()})
+                else:
+                    self._send_json(job)
             elif path == "/api/summary":
                 self._send_json(assistant.summary(
                     lang=query.get("lang", ["original"])[0],
@@ -184,6 +223,19 @@ class Handler(BaseHTTPRequestHandler):
             body = self._read_json()
             if self.path == "/api/upload":
                 name = body.get("name", "notes.txt")
+                if name.lower().endswith(".pdf") and "data_base64" in body:
+                    data = base64.b64decode(body["data_base64"])
+                    if pdf_text_pages(data) is None:
+                        # Scanned PDF: OCR in the background, poll /api/job.
+                        job_id = uuid.uuid4().hex[:12]
+                        jobs[job_id] = {"status": "processing",
+                                        "name": name}
+                        threading.Thread(
+                            target=_run_ocr_job,
+                            args=(job_id, name, data), daemon=True).start()
+                        return self._send_json(
+                            {"job": job_id, "status": "processing",
+                             "name": name, **self._stats()}, 202)
                 pages = extract_upload(name, body)
                 if not any(p.strip() for p in pages):
                     return self._send_json(

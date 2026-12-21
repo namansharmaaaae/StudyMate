@@ -76,16 +76,32 @@ def ocr_pdf_pages(data: bytes) -> list[str]:
             "`py -m pip install pytesseract pdf2image Pillow` plus the "
             "Tesseract and Poppler programs installed."
         ) from exc
-    images = convert_from_bytes(data, dpi=200)
-    return [_ocr(pytesseract, image) for image in images]
+    images = convert_from_bytes(data, dpi=150)
+    # Pages OCR in parallel: tesseract is a subprocess, so threads
+    # genuinely help even under the GIL. On a throttled free-tier CPU
+    # this is the difference between timing out and finishing.
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        return list(pool.map(lambda im: _ocr(pytesseract, im), images))
 
 
 def _ocr(pytesseract, image) -> str:
-    """English + Hindi OCR when the Hindi pack is installed."""
+    """English OCR first (fast); Hindi retry only if English found
+    almost nothing, which usually means a Devanagari scan."""
+    config = "--oem 1 --psm 6"
     try:
-        return pytesseract.image_to_string(image, lang="eng+hin")
+        text = pytesseract.image_to_string(image, lang="eng", config=config)
     except Exception:
-        return pytesseract.image_to_string(image)
+        text = pytesseract.image_to_string(image)
+    if len(text.strip()) < 20:
+        try:
+            hindi = pytesseract.image_to_string(
+                image, lang="hin", config=config)
+            if len(hindi.strip()) > len(text.strip()):
+                return hindi
+        except Exception:
+            pass
+    return text
 
 
 # -- YouTube -------------------------------------------------------------------
