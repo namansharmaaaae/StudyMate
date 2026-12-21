@@ -62,7 +62,7 @@ def ocr_image(data: bytes) -> str:
             "OCR needs extra packages: run `py -m pip install pytesseract "
             "Pillow` and install the Tesseract OCR program, then try again."
         ) from exc
-    return pytesseract.image_to_string(Image.open(io.BytesIO(data)))
+    return _ocr(pytesseract, Image.open(io.BytesIO(data)))
 
 
 def ocr_pdf_pages(data: bytes) -> list[str]:
@@ -77,7 +77,15 @@ def ocr_pdf_pages(data: bytes) -> list[str]:
             "Tesseract and Poppler programs installed."
         ) from exc
     images = convert_from_bytes(data, dpi=200)
-    return [pytesseract.image_to_string(image) for image in images]
+    return [_ocr(pytesseract, image) for image in images]
+
+
+def _ocr(pytesseract, image) -> str:
+    """English + Hindi OCR when the Hindi pack is installed."""
+    try:
+        return pytesseract.image_to_string(image, lang="eng+hin")
+    except Exception:
+        return pytesseract.image_to_string(image)
 
 
 # -- YouTube -------------------------------------------------------------------
