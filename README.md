@@ -104,6 +104,10 @@ sentences, which makes hallucination impossible by construction.
   derived from retrieval signals, with an honest "not in your notes" when
   nothing matches.
 - **Streaming answers** — server-sent events stream the answer as it arrives.
+- **Voice** — tap the microphone in the composer and ask by speaking
+  (browser speech recognition, Indian English; Chrome/Edge), and toggle
+  "Read aloud" to hear answers spoken back (speech synthesis). No API keys;
+  recognition runs through the browser.
 - **Persistent library** — documents, history, flashcard schedule and quiz
   progress survive restarts (`studymate_data/state.json`).
 - **Summary** — extractive key points + key terms, exportable as Markdown.

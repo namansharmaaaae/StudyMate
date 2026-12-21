@@ -192,6 +192,23 @@
   }
   .composer input::placeholder{color:var(--faint)}
   .composer button{border-radius:9px; padding:8px 16px}
+  .composer .mic{
+    padding:8px 10px; background:transparent; color:var(--muted);
+    border:1px solid transparent; display:grid; place-items:center;
+    transition:color .18s var(--ease), border-color .18s var(--ease),
+               background .18s var(--ease);
+  }
+  .composer .mic:hover{color:var(--text); border-color:var(--border-strong)}
+  .composer .mic svg{width:17px; height:17px; display:block}
+  .composer .mic.listening{
+    color:#fff; background:#dc2626; border-color:#dc2626;
+    animation:micpulse 1.2s var(--ease) infinite;
+  }
+  @keyframes micpulse{
+    0%,100%{box-shadow:0 0 0 0 rgba(220,38,38,.35)}
+    50%{box-shadow:0 0 0 6px rgba(220,38,38,0)}
+  }
+  .voice-toggle[aria-pressed="true"]{color:var(--text); font-weight:600}
 
   /* ---------- summary / flashcards / quiz ---------- */
   #summary ul{margin:0; padding-left:18px; display:grid; gap:9px}
@@ -362,13 +379,28 @@
           <button type="button" data-mode="exam">Exam answer</button>
           <button type="button" data-mode="oneliner">One-liner</button>
         </div>
-        <button type="button" class="quiet" onclick="clearHistory()">Clear chat</button>
+        <span>
+          <button type="button" class="quiet voice-toggle" id="speak-toggle"
+                  aria-pressed="false" onclick="toggleSpeak(this)"
+                  title="Read answers aloud">Read aloud</button>
+          <button type="button" class="quiet" onclick="clearHistory()">Clear chat</button>
+        </span>
       </div>
       <form class="composer" onsubmit="ask(event)">
         <input id="q" type="text" autocomplete="off"
                placeholder="Ask a question about your notes…">
+        <button type="button" class="mic" id="mic-btn" onclick="toggleMic()"
+                title="Ask by voice" aria-label="Ask by voice">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="9" y="2" width="6" height="12" rx="3"></rect>
+            <path d="M5 10a7 7 0 0 0 14 0"></path>
+            <path d="M12 19v3"></path>
+          </svg>
+        </button>
         <button type="submit" id="ask-btn">Ask</button>
       </form>
+      <p class="hint-line" id="voice-hint" hidden></p>
     </div>
 
     <div id="tab-summary" class="tabpane" hidden>
@@ -567,8 +599,10 @@ async function ask(e){
       }
     }
     pending.remove();
-    addMsg(final ? final.answer : textNode.textContent, 'bot',
+    const answer = final ? final.answer : textNode.textContent;
+    addMsg(answer, 'bot',
            final ? final.citations : [], final ? final.confidence : null);
+    speak(answer);
   }catch(err){
     pending.remove();
     addMsg(err.message, 'bot');
@@ -576,6 +610,80 @@ async function ask(e){
     btn.disabled = false;
     $('q').focus();
   }
+}
+
+/* ---------- voice: talk to StudyMate, hear answers ---------- */
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recognition = null, listening = false, speakAnswers = false;
+
+if(!SpeechRecognition){
+  $('mic-btn').hidden = true;
+  const hint = $('voice-hint');
+  hint.hidden = false;
+  hint.textContent = 'Voice questions need Chrome or Edge — this browser ' +
+    'does not support speech recognition.';
+}
+
+function toggleMic(){
+  if(!SpeechRecognition) return;
+  if(listening){ recognition.stop(); return; }
+  recognition = new SpeechRecognition();
+  recognition.lang = 'en-IN';       // Indian English; handles Hinglish well
+  recognition.interimResults = true;
+  recognition.continuous = false;
+  const input = $('q'), btn = $('mic-btn');
+  const before = input.value.trim();
+  let finalText = '';
+  recognition.onstart = () => {
+    listening = true;
+    btn.classList.add('listening');
+    btn.title = 'Listening… click to stop';
+    input.placeholder = 'Listening… speak now';
+    if(window.speechSynthesis) speechSynthesis.cancel();
+  };
+  recognition.onresult = event => {
+    let interim = '';
+    for(const result of event.results){
+      if(result.isFinal) finalText += result[0].transcript;
+      else interim += result[0].transcript;
+    }
+    input.value = [before, finalText || interim].filter(Boolean).join(' ');
+  };
+  recognition.onerror = event => {
+    if(event.error === 'not-allowed' || event.error === 'service-not-allowed'){
+      alert('Microphone access was blocked. Allow the microphone for ' +
+            'localhost in your browser settings, then try again.');
+    }else if(event.error === 'no-speech'){
+      input.placeholder = 'Did not catch that — tap the mic and try again';
+    }
+  };
+  recognition.onend = () => {
+    listening = false;
+    btn.classList.remove('listening');
+    btn.title = 'Ask by voice';
+    input.placeholder = 'Ask a question about your notes…';
+    if(finalText.trim()){
+      input.value = [before, finalText.trim()].filter(Boolean).join(' ');
+      ask(new Event('submit'));   // hands-free: spoken question is sent
+    }
+  };
+  recognition.start();
+}
+
+function toggleSpeak(btn){
+  speakAnswers = !speakAnswers;
+  btn.setAttribute('aria-pressed', String(speakAnswers));
+  if(!speakAnswers && window.speechSynthesis) speechSynthesis.cancel();
+}
+
+function speak(text){
+  if(!speakAnswers || !window.speechSynthesis || !text) return;
+  speechSynthesis.cancel();
+  const clean = text.replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim();
+  const utterance = new SpeechSynthesisUtterance(clean);
+  utterance.lang = 'en-IN';
+  utterance.rate = 1.02;
+  speechSynthesis.speak(utterance);
 }
 
 async function clearHistory(){
