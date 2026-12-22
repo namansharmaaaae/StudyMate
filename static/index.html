@@ -52,6 +52,13 @@
   .corner-nav a:hover{color:var(--text)}
   .corner-nav a.active{background:var(--accent);color:var(--accent-text)}
   body.auth-page .corner-nav{display:none}
+  .doc-strip{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+  .doc-strip:empty{display:none}
+  .doc-chip{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;
+    border:1px solid var(--border);border-radius:999px;background:var(--surface-2);
+    font-size:13px;font-weight:550;max-width:100%}
+  .doc-chip .dot{width:7px;height:7px;border-radius:50%;background:#1a9e54;flex:none}
+  .doc-chip span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .upload-toast{position:fixed;left:50%;bottom:84px;transform:translate(-50%,16px);
     z-index:40;width:min(380px,calc(100vw - 32px));background:var(--surface);
     border:1px solid var(--border);border-radius:16px;padding:16px 18px;
@@ -642,6 +649,7 @@
           only from your material and cite the page each claim came from.
         </div>
       </div>
+      <div class="doc-strip" id="doc-strip" aria-label="Your uploaded notes"></div>
       <div class="row between" style="margin-bottom:14px">
         <div class="modes" id="modes">
           <button type="button" data-mode="standard" class="active">Standard</button>
@@ -796,6 +804,8 @@ function renderDocs(stats){
     ? 'Your notes are ready — ask anything.'
     : '';
   renderProgress(stats.progress);
+  $('doc-strip').innerHTML = stats.documents.map(d =>
+    `<span class="doc-chip" title="${esc(d.name)}"><i class="dot"></i><span>${esc(d.name)}</span></span>`).join('');
 
   // "Ask from" picker: all sources, or one document / YouTube lecture.
   const picker = $('source-picker');
