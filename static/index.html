@@ -643,6 +643,16 @@
         <button type="button" class="quiet" id="auth-forgot"
                 style="margin-top:10px"
                 onclick="forgotPassword()">Forgot password?</button>
+        <div id="otp-block" hidden>
+          <label class="field"><span>6-digit code from your email</span>
+            <input id="auth-otp" inputmode="numeric" maxlength="6"
+                   placeholder="123456"></label>
+          <label class="field"><span>New password</span>
+            <input id="auth-new-password" type="password" minlength="8"
+                   placeholder="At least 8 characters"></label>
+          <button type="button" class="auth-submit"
+                  onclick="resetWithOtp()">Set new password</button>
+        </div>
       </form>
       <div class="auth-divider" id="auth-divider"><span>or</span></div>
       <div id="google-block" hidden>
@@ -1724,11 +1734,23 @@ async function forgotPassword(){
   try{
     const data = await api('/auth/forgot', {email});
     showAuthError(data.message, data.email_sent);
+    $('otp-block').hidden = false;
+    $('auth-otp').focus();
   }catch(err){
     showAuthError(err.message);
   }finally{
     btn.disabled = false;
   }
+}
+async function resetWithOtp(){
+  const email = $('auth-email').value.trim();
+  const code = $('auth-otp').value.trim();
+  const password = $('auth-new-password').value;
+  try{
+    const data = await api('/auth/reset', {email, code, password});
+    showAuthError(data.message, data.ok);
+    if(data.ok) $('otp-block').hidden = true;
+  }catch(err){ showAuthError(err.message); }
 }
 function showAuth(message){
   currentUser = null;
