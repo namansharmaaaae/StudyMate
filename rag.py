@@ -752,6 +752,7 @@ class StudyAssistant:
             url,
             data=json.dumps(payload).encode(),
             headers={"Content-Type": "application/json",
+                     "User-Agent": "StudyMate/1.0",
                      "Authorization": f"Bearer {os.environ[key_name]}"},
         )
         if on_token:
