@@ -477,6 +477,7 @@
     color:var(--bad);background:var(--bad-bg);border:1px solid var(--bad);
     border-radius:10px}
   .auth-error.show{display:block}
+  .auth-error.ok{color:var(--ok);background:var(--ok-bg);border-color:var(--ok)}
   .google-btn{display:flex;align-items:center;justify-content:center;gap:10px;
     width:100%;padding:11px;border-radius:11px;font-size:15px;font-weight:550;
     color:var(--text);background:var(--surface);
@@ -627,19 +628,20 @@
           <input id="auth-name" type="text" autocomplete="name"
                  placeholder="Your name">
         </label>
-        <label class="field">
+        <label class="field" id="auth-email-field">
           <span>Email</span>
           <input id="auth-email" type="email" autocomplete="email" required
                  placeholder="you@example.com">
         </label>
         <label class="field">
-          <span>Password</span>
+          <span id="auth-password-label">Password</span>
           <input id="auth-password" type="password" required minlength="8"
                  autocomplete="current-password"
                  placeholder="At least 8 characters">
         </label>
         <button class="auth-submit" id="auth-submit" type="submit">Log in</button>
-        <button type="button" class="quiet" style="margin-top:10px"
+        <button type="button" class="quiet" id="auth-forgot"
+                style="margin-top:10px"
                 onclick="forgotPassword()">Forgot password?</button>
       </form>
       <div class="auth-divider" id="auth-divider"><span>or</span></div>
@@ -1678,22 +1680,55 @@ if(savedLang && [...$('lang-picker').options].some(o => o.value === savedLang))
 /* ---------- accounts ---------- */
 let currentUser = null;
 let authMode = 'login';
+let resetToken = '';
+let googleEnabled = false;
 
 function setAuthMode(mode){
   authMode = mode;
+  const resetting = mode === 'reset';
   $('auth-tab-login').classList.toggle('active', mode === 'login');
   $('auth-tab-register').classList.toggle('active', mode === 'register');
-  $('auth-name-field').hidden = mode === 'login';
-  $('auth-title').textContent = mode === 'login' ? 'Welcome back' : 'Create your account';
-  $('auth-submit').textContent = mode === 'login' ? 'Log in' : 'Create account';
+  $('auth-tabs').hidden = resetting;
+  $('auth-name-field').hidden = mode !== 'register';
+  $('auth-email-field').hidden = resetting;
+  $('auth-email').required = !resetting;
+  $('auth-forgot').hidden = mode !== 'login';
+  $('auth-password-label').textContent =
+    resetting ? 'New password' : 'Password';
+  $('auth-title').textContent = resetting ? 'Set a new password'
+    : mode === 'login' ? 'Welcome back' : 'Create your account';
+  $('auth-submit').textContent = resetting ? 'Set new password'
+    : mode === 'login' ? 'Log in' : 'Create account';
   $('auth-password').autocomplete =
     mode === 'login' ? 'current-password' : 'new-password';
+  $('google-block').hidden = resetting || !googleEnabled;
+  $('auth-divider').hidden = resetting || !googleEnabled;
   showAuthError('');
 }
-function showAuthError(message){
+function showAuthError(message, ok){
   const box = $('auth-error');
   box.textContent = message || '';
   box.classList.toggle('show', !!message);
+  box.classList.toggle('ok', !!ok);
+}
+async function forgotPassword(){
+  const email = $('auth-email').value.trim();
+  if(!email){
+    showAuthError('Type your email above first, then tap Forgot password.');
+    $('auth-email').focus();
+    return;
+  }
+  const btn = $('auth-forgot');
+  btn.disabled = true;
+  showAuthError('');
+  try{
+    const data = await api('/auth/forgot', {email});
+    showAuthError(data.message, data.email_sent);
+  }catch(err){
+    showAuthError(err.message);
+  }finally{
+    btn.disabled = false;
+  }
 }
 function showAuth(message){
   currentUser = null;
@@ -1710,6 +1745,16 @@ async function submitAuth(e){
   btn.disabled = true;
   showAuthError('');
   try{
+    if(authMode === 'reset'){
+      const data = await api('/auth/reset',
+        {token: resetToken, password: $('auth-password').value});
+      resetToken = '';
+      $('auth-password').value = '';
+      history.replaceState(null, '', location.pathname);
+      setAuthMode('login');
+      showAuthError(data.message || 'Password updated — log in.', true);
+      return;
+    }
     const payload = {email: $('auth-email').value.trim(),
                      password: $('auth-password').value};
     if(authMode === 'register') payload.name = $('auth-name').value.trim();
@@ -1749,14 +1794,21 @@ async function boot(){
   const params = new URLSearchParams(location.search);
   const authError = params.get('auth_error');
   if(authError) history.replaceState(null, '', location.pathname + location.hash);
+  // Password-reset links arrive as #/reset?token=... — capture the
+  // token and show the set-new-password form instead of the app.
+  const resetMatch = location.hash.match(/^#\/reset\?token=(.+)$/);
+  if(resetMatch){
+    resetToken = decodeURIComponent(resetMatch[1]);
+    showAuth();
+    setAuthMode('reset');
+    return;
+  }
   try{
     const config = await api('/auth/config');
-    // Google-only gate: when Google sign-in is configured it is the
-    // ONLY way in — email/password form stays hidden. The form is a
-    // local-dev fallback for when no Google keys are set.
-    $('google-block').hidden = !config.google_enabled;
-    $('auth-divider').hidden = !config.google_enabled;
-    if(!config.google_enabled){
+    googleEnabled = !!config.google_enabled;
+    $('google-block').hidden = !googleEnabled;
+    $('auth-divider').hidden = !googleEnabled;
+    if(!googleEnabled){
       $('auth-title').textContent = 'Welcome back';
       $('auth-lede').textContent =
         'Log in to your own StudyMate workspace.';

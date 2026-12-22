@@ -142,6 +142,31 @@ def _run_upload_job(job_id: str, user_id: int, name: str, body: dict) -> None:
                         "error": str(exc)}
 
 
+def _send_otp_email(email: str, code: str) -> bool:
+    import smtplib
+    from email.message import EmailMessage
+    try:
+        msg = EmailMessage()
+        msg["Subject"] = f"{code} is your StudyMate reset code"
+        msg["From"] = os.environ.get("SMTP_FROM", "studymate@localhost")
+        msg["To"] = email
+        msg.set_content(
+            f"Your StudyMate password reset code is {code}.\n"
+            "It expires in 10 minutes. If you did not ask for this, "
+            "ignore this email.")
+        with smtplib.SMTP(os.environ["SMTP_HOST"],
+                          int(os.environ.get("SMTP_PORT", "587"))) as smtp:
+            smtp.starttls()
+            if os.environ.get("SMTP_USER"):
+                smtp.login(os.environ["SMTP_USER"],
+                           os.environ.get("SMTP_PASSWORD", ""))
+            smtp.send_message(msg)
+        return True
+    except Exception as exc:
+        print(f"otp email failed: {exc}", flush=True)
+        return False
+
+
 def _send_reset_email(email: str, token: str) -> bool:
     import smtplib
     from email.message import EmailMessage
@@ -488,19 +513,20 @@ class Handler(BaseHTTPRequestHandler):
                                             body.get("password", ""))
                 return self._login_response(user)
             if self.path == "/auth/forgot":
-                token = auth_db.create_reset_token(body.get("email", ""))
+                code = auth_db.create_otp(body.get("email", ""))
                 sent = False
-                if token and os.environ.get("SMTP_HOST"):
-                    sent = _send_reset_email(body.get("email", ""), token)
+                if code and os.environ.get("SMTP_HOST"):
+                    sent = _send_otp_email(body.get("email", ""), code)
                 return self._send_json({
                     "ok": True, "email_sent": sent,
-                    "message": ("If that email has an account, a reset "
-                                "link is on its way." if sent else
+                    "message": ("If that email has an account, a "
+                                "6-digit code is on its way." if sent else
                                 "Password reset by email is not set up "
                                 "yet — sign in with Google, or ask the "
                                 "admin to enable email.")})
             if self.path == "/auth/reset":
-                ok = auth_db.reset_password(body.get("token", ""),
+                ok = auth_db.reset_with_otp(body.get("email", ""),
+                                            body.get("code", ""),
                                             body.get("password", ""))
                 return self._send_json(
                     {"ok": ok, "message": "Password updated — log in."

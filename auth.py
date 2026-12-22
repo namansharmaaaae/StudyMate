@@ -212,6 +212,38 @@ class AuthDB:
             (_token_hash(token), rows[0]["id"], time.time() + 3600))
         return token
 
+    def create_otp(self, email: str) -> str | None:
+        """6-digit code for password reset, 10-minute expiry."""
+        email = (email or "").strip().lower()
+        rows = self.db.execute(
+            "SELECT id FROM users WHERE email = ?", (email,))
+        if not rows:
+            return None
+        import random
+        code = f"{random.randint(0, 999999):06d}"
+        self.db.execute(
+            "CREATE TABLE IF NOT EXISTS password_resets ("
+            "token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL,"
+            " expires_at DOUBLE PRECISION NOT NULL)" if self.db.pg else
+            "CREATE TABLE IF NOT EXISTS password_resets ("
+            "token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL,"
+            " expires_at REAL NOT NULL)")
+        self.db.execute(
+            "DELETE FROM password_resets WHERE user_id = ?",
+            (rows[0]["id"],))
+        self.db.execute(
+            "INSERT INTO password_resets (token_hash, user_id, expires_at)"
+            " VALUES (?, ?, ?)",
+            (_token_hash(email + ":" + code), rows[0]["id"],
+             time.time() + 600))
+        return code
+
+    def reset_with_otp(self, email: str, code: str,
+                       new_password: str) -> bool:
+        email = (email or "").strip().lower()
+        return self.reset_password(email + ":" + (code or "").strip(),
+                                   new_password)
+
     def reset_password(self, token: str, new_password: str) -> bool:
         if len(new_password or "") < 8:
             raise AuthError("Password must be at least 8 characters.")
