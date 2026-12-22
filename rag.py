@@ -687,17 +687,20 @@ class StudyAssistant:
         try:
             url = ("https://en.wikipedia.org/w/api.php?action=query"
                    "&generator=search&gsrsearch=" + urllib.parse.quote(q) +
-                   "&gsrlimit=1&prop=pageimages&piprop=original"
+                   "&gsrlimit=5&prop=pageimages&piprop=original"
                    "&format=json")
             req = urllib.request.Request(
                 url, headers={"User-Agent": "StudyMate/1.0"})
             with urllib.request.urlopen(req, timeout=8) as resp:
                 data = json.loads(resp.read())
             pages = (data.get("query") or {}).get("pages") or {}
+            qwords = {w.lower() for w in q.split() if len(w) > 2}
             for page in pages.values():
                 img = (page.get("original") or {}).get("source")
-                if img:
-                    return {"url": img, "title": page.get("title", q)}
+                title = page.get("title", "")
+                if img and qwords & {w.lower().strip('(),')
+                                     for w in title.split()}:
+                    return {"url": img, "title": title}
         except Exception:
             pass
         return None
