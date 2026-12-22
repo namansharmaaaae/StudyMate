@@ -1162,7 +1162,18 @@ async function ask(e){
     if(!response.ok) throw new Error((await response.json()).error || 'Failed');
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
-    let buffer = '', final = null, revealQueue = '', revealTimer = null;
+    let buffer = '', final = null, revealQueue = '', revealing = false;
+    const revealStep = () => {
+      if(!revealQueue){ revealing = false; return; }
+      // Smooth character flow like ChatGPT: a few chars per frame,
+      // faster only when a big backlog builds up.
+      const n = revealQueue.length > 400 ? 14
+              : revealQueue.length > 150 ? 8 : 4;
+      textNode.textContent += revealQueue.slice(0, n);
+      revealQueue = revealQueue.slice(n);
+      pending.scrollIntoView({block:'end'});
+      requestAnimationFrame(revealStep);
+    };
     for(;;){
       const {done, value} = await reader.read();
       if(done) break;
@@ -1176,26 +1187,12 @@ async function ask(e){
         if(event === 'token'){
           pending.classList.remove('thinking');
           revealQueue += data.text;
-          if(!revealTimer) revealTimer = setInterval(() => {
-            // Reveal word by word at a readable pace so the
-            // streaming is actually visible. Speed up only when
-            // a long backlog builds, so long answers don't drag.
-            const backlog = revealQueue.split(/\s+/).length;
-            const wordsPerTick = backlog > 120 ? 3 : backlog > 50 ? 2 : 1;
-            for(let i = 0; i < wordsPerTick && revealQueue; i++){
-              const match = revealQueue.match(/^\s*\S+\s*/);
-              const piece = match ? match[0] : revealQueue;
-              textNode.textContent += piece;
-              revealQueue = revealQueue.slice(piece.length);
-            }
-            pending.scrollIntoView({behavior:'smooth', block:'end'});
-            if(!revealQueue){ clearInterval(revealTimer); revealTimer = null; }
-          }, 55);
+          if(!revealing){ revealing = true; requestAnimationFrame(revealStep); }
         }
         if(event === 'done') final = data;
       }
     }
-    while(revealQueue) await new Promise(r => setTimeout(r, 60));
+    while(revealQueue) await new Promise(r => setTimeout(r, 30));
     pending.remove();
     const answer = final ? final.answer : textNode.textContent;
     addMsg(answer, 'bot',
