@@ -36,6 +36,14 @@
     -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
   }
   ::selection{background:var(--text); color:var(--bg)}
+  /* The hidden attribute must always win: layout rules like
+     main{display:grid} and .auth-tabs{display:flex} otherwise
+     override it and logged-out views leak onto the page. */
+  [hidden]{display:none !important}
+  /* Login is its own full page: no app chrome until signed in. */
+  body.auth-page header{display:none}
+  body.auth-page .auth-wrap{min-height:100dvh;display:grid;
+    place-items:center;padding:24px}
 
   /* ---------- top bar ---------- */
   header{
@@ -433,7 +441,7 @@
   }
 </style>
 </head>
-<body>
+<body class="auth-page">
 
 <header>
   <div class="bar">
@@ -1441,6 +1449,7 @@ function showAuthError(message){
 }
 function showAuth(message){
   currentUser = null;
+  document.body.classList.add('auth-page');
   $('profile').hidden = true;
   $('view-home').hidden = true;
   $('view-app').hidden = true;
@@ -1467,6 +1476,7 @@ async function submitAuth(e){
 }
 function enterApp(user){
   currentUser = user;
+  document.body.classList.remove('auth-page');
   $('profile-name').textContent = user.name;
   $('profile-email').textContent = user.email;
   $('profile-avatar').textContent = (user.name || user.email || 'S')
