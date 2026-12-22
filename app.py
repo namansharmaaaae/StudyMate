@@ -287,7 +287,8 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/auth/config":
                 import rag as ragmod
                 self._send_json({"google_enabled": auth.google_enabled(),
-                                 "llm_error": ragmod.LAST_LLM_ERROR})
+                                 "llm_error": ragmod.LAST_LLM_ERROR,
+                                 "llm_keys": [k for k in ("GROQ_API_KEY","GEMINI_API_KEY","OPENAI_API_KEY","XAI_API_KEY") if os.environ.get(k)]})
             elif path == "/auth/me":
                 user = self._current_user()
                 self._send_json({"user": user,
