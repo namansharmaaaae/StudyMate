@@ -416,13 +416,6 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             body = self._read_json()
-            if self.path in ("/auth/register", "/auth/login") \
-                    and auth.google_enabled():
-                # Google-only gate (hosted): email/password sign-in is
-                # disabled server-side too, not just hidden in the UI.
-                # Local dev without Google keys keeps the form.
-                return self._send_json(
-                    {"error": "Please sign in with Google."}, 403)
             if self.path == "/auth/register":
                 user = auth_db.register(body.get("email", ""),
                                         body.get("password", ""),
