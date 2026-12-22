@@ -352,22 +352,29 @@ class StudyAssistant:
             return None
         names = ", ".join(d.name for d in docs)
         if self._GREETING.search(question) and len(question.split()) <= 8:
-            answer = (f"Yes — I can read {names} "
-                      f"({sum(len(d.chunks) for d in docs)} chunks indexed). "
+            answer = (f"Yes — I've read {names}. "
                       "Ask me anything about it, or ask for a summary.")
             kind = "greeting"
         elif self._SUMMARY_INTENT.search(question) or \
                 self._summary_intent_score(question) >= 2:
-            summary = self.summary(lang="original", source_id=source_id)
-            if not summary["points"]:
+            # Whole-document question: let the LLM actually read the
+            # material and answer like a person, not dump raw points.
+            chunks = [c for d in docs for c in d.chunks]
+            if not chunks:
                 return None
-            points = summary["points"][:3] if mode == "oneliner" \
-                else summary["points"]
-            answer = (f"Here's the gist of {names}:\n"
-                      + "\n".join(f"• {p}" for p in points))
-            if summary["key_terms"]:
-                answer += ("\nKey terms: "
-                           + ", ".join(summary["key_terms"][:8]))
+            step = max(1, len(chunks) // 14)
+            sample = chunks[::step][:14]
+            hits = [(c, 0.0, {}) for c in sample]
+            try:
+                answer = self._llm_answer(question, hits, mode=mode)
+            except Exception:
+                summary = self.summary(lang="original", source_id=source_id)
+                if not summary["points"]:
+                    return None
+                points = summary["points"][:3] if mode == "oneliner" \
+                    else summary["points"]
+                answer = (f"Here's the gist of {names}:\n"
+                          + "\n".join(f"• {p}" for p in points))
             kind = "summary-intent"
         else:
             return None
@@ -592,9 +599,18 @@ class StudyAssistant:
         context = "\n\n".join(f"[{c.citation}]\n{c.text}" for c, _, _d in hits)
         messages = [
             {"role": "system",
-             "content": "You are a study assistant. Answer ONLY from the "
-                        "provided notes. Cite sources like [file, p.2]. "
-                        "If the notes don't contain the answer, say so. "
+             "content": "You are a study assistant answering from the "
+                        "student's own notes, provided below. Read them "
+                        "and answer the question directly, in your own "
+                        "words, the way a good teacher would explain it. "
+                        "Synthesise across the notes; do NOT copy chunks "
+                        "or list raw points from the document unless the "
+                        "student explicitly asks where something is "
+                        "written or asks for points. Write flowing, "
+                        "readable prose with short paragraphs. Answer "
+                        "ONLY from the notes — if they don't contain the "
+                        "answer, say so plainly. End with the sources "
+                        "you used, like [file, p.2]. "
                         + self.MODE_INSTRUCTIONS.get(mode, "")},
         ]
         for turn in (history or [])[-6:]:
