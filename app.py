@@ -155,7 +155,8 @@ def _send_otp_email(email: str, code: str) -> bool:
             "It expires in 10 minutes. If you did not ask for this, "
             "ignore this email.")
         with smtplib.SMTP(os.environ["SMTP_HOST"],
-                          int(os.environ.get("SMTP_PORT", "587"))) as smtp:
+                          int(os.environ.get("SMTP_PORT", "587")),
+                          timeout=20) as smtp:
             smtp.starttls()
             if os.environ.get("SMTP_USER"):
                 smtp.login(os.environ["SMTP_USER"],
@@ -163,6 +164,7 @@ def _send_otp_email(email: str, code: str) -> bool:
             smtp.send_message(msg)
         return True
     except Exception as exc:
+        globals()["LAST_SMTP_ERROR"] = f"{type(exc).__name__}: {exc}"
         print(f"otp email failed: {exc}", flush=True)
         return False
 
@@ -179,7 +181,8 @@ def _send_reset_email(email: str, token: str) -> bool:
         msg.set_content(
             f"Reset your password within 1 hour:\n{base}/#/reset?token={token}")
         with smtplib.SMTP(os.environ["SMTP_HOST"],
-                          int(os.environ.get("SMTP_PORT", "587"))) as smtp:
+                          int(os.environ.get("SMTP_PORT", "587")),
+                          timeout=20) as smtp:
             smtp.starttls()
             if os.environ.get("SMTP_USER"):
                 smtp.login(os.environ["SMTP_USER"],
@@ -519,6 +522,7 @@ class Handler(BaseHTTPRequestHandler):
                     sent = _send_otp_email(body.get("email", ""), code)
                 return self._send_json({
                     "ok": True, "email_sent": sent,
+                    "smtp_error": globals().get("LAST_SMTP_ERROR"),
                     "message": ("If that email has an account, a "
                                 "6-digit code is on its way." if sent else
                                 "Password reset by email is not set up "
