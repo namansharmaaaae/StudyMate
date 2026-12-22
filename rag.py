@@ -661,11 +661,16 @@ class StudyAssistant:
             with urllib.request.urlopen(req, timeout=30) as resp:
                 data = json.loads(resp.read())
             return data["candidates"][0]["content"]["parts"][0]["text"].strip()
-        # OpenAI-compatible providers: OpenAI, Groq (free tier, Llama),
-        # xAI Grok. First key found wins; LLM_MODEL overrides the model.
+        # OpenAI-compatible providers: OpenAI, Groq (free tier), xAI
+        # Grok. First key found wins; LLM_MODEL overrides the model.
+        # NOTE: Groq retired llama-3.3-70b-versatile for free/developer
+        # tiers on 2026-08-16; openai/gpt-oss-120b is its recommended
+        # replacement (console.groq.com/docs/deprecations). A retired
+        # model ID makes every LLM call fail and answers silently fall
+        # back to extractive copy-paste.
         providers = [
             ("GROQ_API_KEY", "https://api.groq.com/openai/v1/chat/completions",
-             "llama-3.3-70b-versatile"),
+             "openai/gpt-oss-120b"),
             ("XAI_API_KEY", "https://api.x.ai/v1/chat/completions",
              "grok-3-mini"),
             ("OPENAI_API_KEY", "https://api.openai.com/v1/chat/completions",
@@ -680,6 +685,11 @@ class StudyAssistant:
             "temperature": 0.2,
             "stream": bool(on_token),
         }
+        if payload["model"].startswith("openai/gpt-oss"):
+            # Reasoning model: keep thinking short so answers start
+            # fast and reasoning tokens don't eat the output budget.
+            payload["reasoning_effort"] = "low"
+            payload["max_tokens"] = 2048
         req = urllib.request.Request(
             url,
             data=json.dumps(payload).encode(),
