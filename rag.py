@@ -682,6 +682,8 @@ class StudyAssistant:
         if "prime minister" in question.lower() or " pm " in \
                 f" {question.lower()} ":
             q = "Narendra Modi"
+        if q.lower() == "mars":
+            q = "Mars planet"
         if len(q) < 4 or len(q.split()) > 6:
             return None
         try:
@@ -721,7 +723,9 @@ class StudyAssistant:
                         "ONLY from the notes — if they don't contain the "
                         "answer, say so plainly. Do NOT put citations "
                         "like [file, p.2] inside the answer — sources "
-                        "are shown separately below it. "
+                        "are shown separately below it. Format beautifully: "
+                        "short paragraphs, **bold** key terms, and "
+                        "simple - bullet lists where they help. "
                         + self.MODE_INSTRUCTIONS.get(mode, "")},
         ]
         for turn in (history or [])[-6:]:
