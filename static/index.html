@@ -93,6 +93,14 @@
   .answer-img img{width:100%;max-height:420px;object-fit:cover;
     border-radius:16px;border:1px solid var(--border)}
   .answer-img figcaption{font-size:12.5px;color:var(--faint);margin-top:6px}
+  .chat-bar{display:flex;gap:8px;margin-bottom:12px}
+  .chat-list{display:flex;flex-direction:column;gap:4px;margin-bottom:14px;
+    padding:10px;border:1px solid var(--border);border-radius:14px;
+    background:var(--surface)}
+  .chat-list button{text-align:left;border:0;background:transparent;
+    padding:9px 12px;border-radius:10px;cursor:pointer;color:var(--text);
+    font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chat-list button:hover{background:var(--surface-2)}
   .upload-toast{position:fixed;left:50%;bottom:84px;transform:translate(-50%,16px);
     z-index:40;width:min(380px,calc(100vw - 32px));background:var(--surface);
     border:1px solid var(--border);border-radius:16px;padding:16px 18px;
@@ -729,6 +737,11 @@
           your PDFs, and I'll answer from them with sources and pictures.
         </div>
       </div>
+      <div class="chat-bar">
+        <button class="quiet" onclick="toggleChats()">☰ Chats</button>
+        <button class="quiet" onclick="newChat()">+ New chat</button>
+      </div>
+      <div class="chat-list" id="chat-list" hidden></div>
       <div class="doc-strip" id="doc-strip" aria-label="Your uploaded notes"></div>
       <div class="row between" style="margin-bottom:14px">
         <div class="modes" id="modes">
@@ -927,6 +940,28 @@ async function loadSummary(){
 }
 
 async function refresh(){ renderDocs(await api('/api/stats')); }
+async function toggleChats(){
+  const list = $('chat-list');
+  if(!list.hidden){ list.hidden = true; return; }
+  const {chats} = await api('/api/chats');
+  list.innerHTML = chats.length
+    ? chats.map(c => `<button onclick="openChat('${c.id}')">${esc(c.title)}</button>`).join('')
+    : '<button>No saved chats yet</button>';
+  list.hidden = false;
+}
+async function newChat(){
+  await api('/api/chats/new', {});
+  $('chat').innerHTML = '';
+  $('chat-list').hidden = true;
+  addMsg('New chat — ask me anything, from your notes or the world.', 'bot');
+}
+async function openChat(id){
+  const {chat} = await api('/api/chat?id=' + id);
+  $('chat-list').hidden = true;
+  if(!chat) return;
+  $('chat').innerHTML = '';
+  chat.messages.forEach(m => addMsg(m.content, m.role === 'user' ? 'you' : 'bot'));
+}
 async function loadSample(){
   const btn = $('sample-btn');
   progressStart(btn, 'Loading…');

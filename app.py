@@ -67,16 +67,26 @@ class Workspace:
         self.store = Store(str(data_dir / "users" / str(user_id)), user_id=user_id)
         self.srs = study.SpacedRepetition(self.store.state["srs"])
         self.progress = study.ProgressTracker(self.store.state["progress"])
-        for saved in self.store.state["documents"]:
-            self.assistant.add_document(saved["name"], saved["pages"])
+        # Uploaded documents are NOT saved: they live in memory for
+        # 20 minutes, then expire. Only chats are kept in the DB.
+        self.doc_added_at: dict[str, float] = {}
 
     def persist_library(self) -> None:
-        self.store.state["documents"] = [
-            {"name": d.name, "pages": d.pages}
-            for d in self.assistant.documents.values()]
+        now = time.time()
+        for doc_id in self.assistant.documents:
+            self.doc_added_at.setdefault(doc_id, now)
+        self.store.state["documents"] = []
         self.store.save()
 
+    def expire_documents(self) -> None:
+        cutoff = time.time() - 20 * 60
+        for doc_id, added in list(self.doc_added_at.items()):
+            if added < cutoff:
+                self.assistant.remove_document(doc_id)
+                del self.doc_added_at[doc_id]
+
     def stats(self) -> dict:
+        self.expire_documents()
         return {**self.assistant.stats(),
                 "history_length": len(self.store.state["history"]),
                 "progress": self.progress.report()}
@@ -130,6 +140,25 @@ def _run_upload_job(job_id: str, user_id: int, name: str, body: dict) -> None:
     except Exception as exc:
         jobs[job_id] = {"status": "error", "user_id": user_id,
                         "error": str(exc)}
+
+
+def _save_turn(workspace, question: str, answer: str) -> None:
+    """Keep the chat (not the files) in the database."""
+    state = workspace.store.state
+    state["history"] = (state["history"] + [
+        {"role": "user", "content": question},
+        {"role": "assistant", "content": answer}])[-40:]
+    chats = state.setdefault("chats", [])
+    if not chats:
+        chats.insert(0, {"id": uuid.uuid4().hex[:12],
+                         "title": question[:48], "messages": []})
+    chat = chats[0]
+    if chat["title"] == "New chat":
+        chat["title"] = question[:48]
+    chat["messages"] = (chat["messages"] + [
+        {"role": "user", "content": question},
+        {"role": "assistant", "content": answer}])[-60:]
+    workspace.store.save()
 
 
 def _open_pdf(data: bytes, password: str = ""):
@@ -388,6 +417,15 @@ class Handler(BaseHTTPRequestHandler):
                              "minutes": minutes})
         elif path == "/api/history":
             self._send_json({"history": store.state["history"]})
+        elif path == "/api/chats":
+            self._send_json({"chats": [
+                {"id": c["id"], "title": c["title"]}
+                for c in store.state.get("chats", [])]})
+        elif path == "/api/chat":
+            cid = query.get("id", [""])[0]
+            chat = next((c for c in store.state.get("chats", [])
+                         if c["id"] == cid), None)
+            self._send_json({"chat": chat})
         elif path == "/api/progress":
             self._send_json(workspace.progress.report())
         elif path == "/api/export":
@@ -489,6 +527,13 @@ class Handler(BaseHTTPRequestHandler):
             self._ask(body, workspace, stream=False)
         elif self.path == "/api/ask/stream":
             self._ask(body, workspace, stream=True)
+        elif self.path == "/api/chats/new":
+            chat = {"id": uuid.uuid4().hex[:12], "title": "New chat",
+                    "messages": []}
+            store.state.setdefault("chats", []).insert(0, chat)
+            store.state["history"] = []
+            store.save()
+            self._send_json({"chat": chat})
         elif self.path == "/api/history/clear":
             store.state["history"] = []
             store.save()
@@ -537,12 +582,7 @@ class Handler(BaseHTTPRequestHandler):
             mode=body.get("mode", "standard"),
             lang=body.get("lang", "original"),
             source_id=body.get("source_id") or None)
-        workspace.store.state["history"] = (
-            workspace.store.state["history"] + [
-                {"role": "user", "content": question},
-                {"role": "assistant", "content": result["answer"]},
-            ])[-40:]
-        workspace.store.save()
+        _save_turn(workspace, question, result["answer"])
         return self._send_json(result)
 
     def _ask_stream(self, body, workspace, question, history) -> None:
@@ -576,12 +616,7 @@ class Handler(BaseHTTPRequestHandler):
                 for i in range(0, len(words), 3):
                     send("token", {"text": " ".join(words[i:i + 3]) + " "})
                     time.sleep(0.015)
-            workspace.store.state["history"] = (
-                workspace.store.state["history"] + [
-                    {"role": "user", "content": question},
-                    {"role": "assistant", "content": result["answer"]},
-                ])[-40:]
-            workspace.store.save()
+            _save_turn(workspace, question, result["answer"])
             send("done", {"citations": result["citations"],
                           "confidence": result.get("confidence"),
                           "image": result.get("image"),

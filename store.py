@@ -32,6 +32,7 @@ class Store:
             "history": [],     # [{role, content}]
             "srs": {},         # card_id -> SM-2 schedule
             "progress": {},    # topic -> {attempts, correct}
+            "chats": [],       # [{id,title,messages:[{role,content}]}]
         }
         self.load()
 
