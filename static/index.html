@@ -109,7 +109,19 @@
   body[data-page="upload"] #youtube-block{display:none}
   body[data-page="ask"] .tabs{display:none}
   @media(max-width:640px){.corner-nav{right:10px;bottom:10px}.corner-nav a{padding:7px 9px;font-size:12px}}
-  body.auth-page .auth-wrap{min-height:100dvh;display:grid;
+  body.auth-page .auth-wrap{min-height:100dvh;display:grid;grid-template-columns:1fr 1fr;padding:0;max-width:none}
+  .auth-side{display:flex;flex-direction:column;justify-content:center;padding:64px;
+    background:radial-gradient(700px 500px at 20% 10%,rgba(64,180,150,.28),transparent 60%),
+    radial-gradient(600px 500px at 90% 95%,rgba(255,170,80,.20),transparent 60%),#0c0f0e;color:#f4f6f5}
+  .auth-side .logo{width:44px;height:44px;border-radius:12px;font-size:22px;margin-bottom:28px;
+    background:linear-gradient(135deg,#35d0a5,#1a9e78);color:#06231a}
+  .auth-side h2{font-size:clamp(32px,4.2vw,52px);line-height:1.08;letter-spacing:-.03em;margin:0;max-width:12ch}
+  .auth-side p{color:#a7b3ae;max-width:38ch;margin-top:18px}
+  .auth-main{display:grid;place-items:center;padding:32px 24px}
+  .auth-main .auth-card{border:0;box-shadow:none;background:transparent;width:min(400px,100%)}
+  @media(max-width:820px){body.auth-page .auth-wrap{grid-template-columns:1fr}
+    .auth-side{padding:36px 28px}.auth-side h2{font-size:32px}}
+  body.auth-page .auth-wrap{place-items:stretch;
     place-items:center;padding:24px}
 
   /* ---------- top bar ---------- */
@@ -542,6 +554,13 @@
 
 <section id="view-auth" class="view" hidden>
   <div class="auth-wrap">
+    <div class="auth-side">
+      <div class="logo">S</div>
+      <h2>Your notes, answering back.</h2>
+      <p>Upload your notes or a lecture, ask anything, and get answers
+         grounded in your own material — with citations.</p>
+    </div>
+    <div class="auth-main">
     <div class="auth-card">
       <h1 id="auth-title">Welcome to StudyMate</h1>
       <p class="lede" id="auth-lede">Sign in with Google to enter your
@@ -581,6 +600,7 @@
       </form>
       <p class="auth-note">Each account has its own private library —
         nobody else can see your documents.</p>
+    </div>
     </div>
   </div>
 </section>
