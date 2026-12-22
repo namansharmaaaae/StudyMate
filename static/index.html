@@ -560,7 +560,7 @@
 
 <section id="view-home" class="view" hidden>
   <div class="hero">
-    <div class="kicker">AI study assistant · RAG</div>
+    <div class="kicker">AI study assistant</div>
     <h1>Your notes, answering back.</h1>
     <p>Upload notes, PDFs or a YouTube lecture. Ask by typing or voice, in
        English, Hindi or Hinglish — every answer is grounded in your own
@@ -578,7 +578,7 @@
     <button class="feature" onclick="location.hash='#/youtube'"><div class="num">03</div><h3>YouTube lectures</h3>
       <p>Paste a link and interrogate just that video — summary, questions and citations from its transcript.</p></button>
     <button class="feature" onclick="location.hash='#/remember'"><div class="num">04</div><h3>Remember it</h3>
-      <p>Summary, SM-2 flashcards, quizzes with weak-topic tracking, and timed mock tests.</p></button>
+      <p>Summary, smart flashcards that repeat what you forget, quizzes and timed mock tests.</p></button>
   </div>
 </section>
 
@@ -877,7 +877,7 @@ async function uploadFile(f){
     let result = await api('/api/upload', payload);
     if(result.status === 'processing' && result.job){
       // Scanned PDF: OCR runs in the background; poll until done.
-      stageFn = tick('Scanned pages — reading with OCR, this takes a bit');
+      stageFn = tick('Scanned pages — reading them, this takes a bit');
       for(;;){
         await new Promise(r => setTimeout(r, 3000));
         result = await api('/api/job?id=' + result.job);
@@ -958,7 +958,7 @@ function addMsg(text, cls, citations, confidence){
   if(confidence && confidence.level !== 'none'){
     const chip = document.createElement('span');
     chip.className = 'conf ' + confidence.level;
-    chip.textContent = `Confidence: ${confidence.level} (${Math.round(confidence.score * 100)}%) — ${confidence.note}`;
+    chip.textContent = confidence.level === 'low' ? 'Not fully sure — check the source below' : 'From your notes';
     div.append(document.createElement('br'), chip);
   }
   $('chat').append(div);
