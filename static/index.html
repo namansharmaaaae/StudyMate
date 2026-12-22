@@ -42,6 +42,24 @@
   [hidden]{display:none !important}
   /* Login is its own full page: no app chrome until signed in. */
   body.auth-page header{display:none}
+  .feature{cursor:pointer;text-align:left;font:inherit;color:inherit;width:100%}
+  .feature:hover{transform:translateY(-3px);border-color:var(--text)}
+  .corner-nav{position:fixed;right:18px;bottom:18px;z-index:30;display:flex;gap:2px;
+    padding:4px;border-radius:999px;background:var(--surface);border:1px solid var(--border);
+    box-shadow:0 12px 32px rgba(0,0,0,.14)}
+  .corner-nav a{color:var(--muted);text-decoration:none;font-size:13px;font-weight:600;
+    padding:8px 13px;border-radius:999px;transition:all .25s var(--ease)}
+  .corner-nav a:hover{color:var(--text)}
+  .corner-nav a.active{background:var(--accent);color:var(--accent-text)}
+  body.auth-page .corner-nav{display:none}
+  body[data-page="ask"] #view-app,body[data-page="remember"] #view-app{grid-template-columns:minmax(0,1fr)}
+  body[data-page="ask"] aside,body[data-page="remember"] aside{display:none}
+  body[data-page="upload"] #view-app,body[data-page="youtube"] #view-app{grid-template-columns:minmax(0,640px);justify-content:center}
+  body[data-page="upload"] #view-app>section,body[data-page="youtube"] #view-app>section{display:none}
+  body[data-page="youtube"] #library-block{display:none}
+  body[data-page="upload"] #youtube-block{display:none}
+  body[data-page="ask"] .tabs{display:none}
+  @media(max-width:640px){.corner-nav{right:10px;bottom:10px}.corner-nav a{padding:7px 9px;font-size:12px}}
   body.auth-page .auth-wrap{min-height:100dvh;display:grid;
     place-items:center;padding:24px}
 
@@ -447,24 +465,7 @@
   <div class="bar">
     <div class="logo">S</div>
     <div class="wordmark">StudyMate</div>
-    <nav class="topnav" aria-label="Pages">
-      <a href="#/home" data-route="home">Home</a>
-      <a href="#/ask" data-route="chat">Ask</a>
-      <a href="#/summary" data-route="summary">Summary</a>
-      <a href="#/flashcards" data-route="cards">Flashcards</a>
-      <a href="#/quiz" data-route="quiz">Quiz</a>
-      <a href="#/mock" data-route="mock">Mock test</a>
-    </nav>
     <div class="spacer"></div>
-    <div class="menu-wrap">
-      <button type="button" class="ghost" id="export-btn" onclick="toggleMenu(event)">Export</button>
-      <div class="menu" id="export-menu" role="menu">
-        <a href="/api/export?kind=flashcards">Flashcards <span>Anki</span></a>
-        <a href="/api/export?kind=summary">Summary <span>.md</span></a>
-        <a href="/api/export?kind=quiz">Quiz <span>.md</span></a>
-      </div>
-    </div>
-    <div class="hint">Answers grounded in your notes, with citations</div>
     <div class="profile" id="profile" hidden>
       <div class="avatar" id="profile-avatar">S</div>
       <div class="who"><b id="profile-name"></b><span id="profile-email"></span></div>
@@ -473,6 +474,14 @@
   </div>
 </header>
 
+
+<nav class="corner-nav" aria-label="Features">
+  <a href="#/home" data-page-link="home">Home</a>
+  <a href="#/ask" data-page-link="ask">Ask</a>
+  <a href="#/upload" data-page-link="upload">Upload</a>
+  <a href="#/youtube" data-page-link="youtube">YouTube</a>
+  <a href="#/remember" data-page-link="remember">Remember</a>
+</nav>
 
 <section id="view-auth" class="view" hidden>
   <div class="auth-wrap">
@@ -532,19 +541,20 @@
     </div>
   </div>
   <div class="feature-grid">
-    <div class="feature"><div class="num">01</div><h3>Ask anything</h3>
-      <p>Hybrid TF-IDF + FAISS retrieval with cross-encoder re-ranking and honest “not in your notes” answers.</p></div>
-    <div class="feature"><div class="num">02</div><h3>Voice + languages</h3>
-      <p>Speak your question, edit the transcript, send. Answers and summaries in 15 languages, including Hinglish.</p></div>
-    <div class="feature"><div class="num">03</div><h3>YouTube lectures</h3>
-      <p>Paste a link and interrogate just that video — summary, questions and citations from its transcript.</p></div>
-    <div class="feature"><div class="num">04</div><h3>Remember it</h3>
-      <p>SM-2 spaced-repetition flashcards, quizzes with weak-topic tracking, and timed mock tests.</p></div>
+    <button class="feature" onclick="go('chat')"><div class="num">01</div><h3>Ask anything</h3>
+      <p>Ask by typing or voice, in English, Hindi or Hinglish — cited answers from your own material.</p></button>
+    <button class="feature" onclick="location.hash='#/upload'"><div class="num">02</div><h3>Upload notes</h3>
+      <p>PDFs, DOCX, photos of handwritten notes — OCR included. Your private library.</p></button>
+    <button class="feature" onclick="location.hash='#/youtube'"><div class="num">03</div><h3>YouTube lectures</h3>
+      <p>Paste a link and interrogate just that video — summary, questions and citations from its transcript.</p></button>
+    <button class="feature" onclick="location.hash='#/remember'"><div class="num">04</div><h3>Remember it</h3>
+      <p>Summary, SM-2 flashcards, quizzes with weak-topic tracking, and timed mock tests.</p></button>
   </div>
 </section>
 
 <main id="view-app" class="view" hidden>
   <aside class="panel panel-pad">
+    <div id="library-block">
     <h2>Library</h2>
     <p class="lede">Add notes or a PDF. They stay in your private workspace.</p>
 
@@ -561,7 +571,8 @@
     <div id="docs"><p class="empty">No documents yet.</p></div>
     <p id="status"></p>
 
-    <div class="side-block">
+    </div>
+    <div class="side-block" id="youtube-block">
       <h2>YouTube lecture</h2>
       <div class="row">
         <input class="text-input" id="yt-url" type="url"
@@ -587,8 +598,7 @@
 
   <section class="panel panel-pad">
     <nav class="tabs" aria-label="Study tools">
-      <button data-tab="chat" class="active" onclick="showTab('chat',this)">Ask</button>
-      <button data-tab="summary" onclick="showTab('summary',this)">Summary</button>
+      <button data-tab="summary" class="active" onclick="showTab('summary',this)">Summary</button>
       <button data-tab="cards" onclick="showTab('cards',this)">Flashcards</button>
       <button data-tab="quiz" onclick="showTab('quiz',this)">Quiz</button>
       <button data-tab="mock" onclick="showTab('mock',this)">Mock test</button>
@@ -1285,20 +1295,25 @@ async function submitMock(){
 
 /* ---------- premium micro-interactions + multi-page routing ---------- */
 const ROUTES = {home:'home', ask:'chat', chat:'chat', summary:'summary',
-                flashcards:'cards', cards:'cards', quiz:'quiz', mock:'mock'};
-const ROUTE_NAME = {chat:'ask', summary:'summary', cards:'flashcards',
-                    quiz:'quiz', mock:'mock'};
+                flashcards:'cards', cards:'cards', quiz:'quiz', mock:'mock',
+                upload:'upload', youtube:'youtube', remember:'cards'};
+const ROUTE_NAME = {chat:'ask', summary:'remember', cards:'remember',
+                    quiz:'remember', mock:'remember'};
 function go(tab){ location.hash = '#/' + (ROUTE_NAME[tab] || tab); }
 function route(){
   if(!currentUser){ showAuth(); return; }
   $('view-auth').hidden = true;
   const key = (location.hash.replace('#/', '') || 'home').toLowerCase();
   const tab = ROUTES[key] || 'home';
-  $('view-home').hidden = tab !== 'home';
-  $('view-app').hidden = tab === 'home';
-  document.querySelectorAll('.topnav a').forEach(a =>
-    a.classList.toggle('active', a.dataset.route === tab));
-  if(tab !== 'home'){
+  const page = tab === 'home' ? 'home'
+    : tab === 'chat' ? 'ask'
+    : (tab === 'upload' || tab === 'youtube') ? tab : 'remember';
+  document.body.dataset.page = page;
+  $('view-home').hidden = page !== 'home';
+  $('view-app').hidden = page === 'home';
+  document.querySelectorAll('.corner-nav a').forEach(a =>
+    a.classList.toggle('active', a.dataset.pageLink === page));
+  if(page !== 'home' && tab !== 'upload' && tab !== 'youtube'){
     const btn = document.querySelector(`[data-tab="${tab}"]`);
     showTab(tab, btn);
     requestAnimationFrame(() => moveGlider(document.querySelector('.tabs')));
