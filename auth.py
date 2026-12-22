@@ -192,6 +192,50 @@ class AuthDB:
             row = rows[0] if rows else None
         return self._public(row) if row else None
 
+    def create_reset_token(self, email: str) -> str | None:
+        email = (email or "").strip().lower()
+        rows = self.db.execute(
+            "SELECT id FROM users WHERE email = ?", (email,))
+        if not rows:
+            return None
+        token = secrets.token_urlsafe(32)
+        self.db.execute(
+            "CREATE TABLE IF NOT EXISTS password_resets ("
+            "token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL,"
+            " expires_at DOUBLE PRECISION NOT NULL)" if self.db.pg else
+            "CREATE TABLE IF NOT EXISTS password_resets ("
+            "token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL,"
+            " expires_at REAL NOT NULL)")
+        self.db.execute(
+            "INSERT INTO password_resets (token_hash, user_id, expires_at)"
+            " VALUES (?, ?, ?)",
+            (_token_hash(token), rows[0]["id"], time.time() + 3600))
+        return token
+
+    def reset_password(self, token: str, new_password: str) -> bool:
+        if len(new_password or "") < 8:
+            raise AuthError("Password must be at least 8 characters.")
+        self.db.execute(
+            "CREATE TABLE IF NOT EXISTS password_resets ("
+            "token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL,"
+            " expires_at DOUBLE PRECISION NOT NULL)" if self.db.pg else
+            "CREATE TABLE IF NOT EXISTS password_resets ("
+            "token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL,"
+            " expires_at REAL NOT NULL)")
+        rows = self.db.execute(
+            "SELECT user_id FROM password_resets"
+            " WHERE token_hash = ? AND expires_at > ?",
+            (_token_hash(token or ""), time.time()))
+        if not rows:
+            return False
+        self.db.execute(
+            "UPDATE users SET password_hash = ? WHERE id = ?",
+            (_hash_password(new_password), rows[0]["user_id"]))
+        self.db.execute(
+            "DELETE FROM password_resets WHERE token_hash = ?",
+            (_token_hash(token),))
+        return True
+
     def delete_session(self, token: str | None) -> None:
         if not token:
             return

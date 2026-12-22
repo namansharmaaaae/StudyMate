@@ -142,6 +142,30 @@ def _run_upload_job(job_id: str, user_id: int, name: str, body: dict) -> None:
                         "error": str(exc)}
 
 
+def _send_reset_email(email: str, token: str) -> bool:
+    import smtplib
+    from email.message import EmailMessage
+    try:
+        msg = EmailMessage()
+        msg["Subject"] = "Reset your StudyMate password"
+        msg["From"] = os.environ.get("SMTP_FROM", "studymate@localhost")
+        msg["To"] = email
+        base = os.environ.get("APP_URL", "https://studymate-vc79.onrender.com")
+        msg.set_content(
+            f"Reset your password within 1 hour:\n{base}/#/reset?token={token}")
+        with smtplib.SMTP(os.environ["SMTP_HOST"],
+                          int(os.environ.get("SMTP_PORT", "587"))) as smtp:
+            smtp.starttls()
+            if os.environ.get("SMTP_USER"):
+                smtp.login(os.environ["SMTP_USER"],
+                           os.environ.get("SMTP_PASSWORD", ""))
+            smtp.send_message(msg)
+        return True
+    except Exception as exc:
+        print(f"reset email failed: {exc}", flush=True)
+        return False
+
+
 def _save_turn(workspace, question: str, answer: str) -> None:
     """Keep the chat (not the files) in the database."""
     state = workspace.store.state
@@ -463,6 +487,25 @@ class Handler(BaseHTTPRequestHandler):
                 user = auth_db.authenticate(body.get("email", ""),
                                             body.get("password", ""))
                 return self._login_response(user)
+            if self.path == "/auth/forgot":
+                token = auth_db.create_reset_token(body.get("email", ""))
+                sent = False
+                if token and os.environ.get("SMTP_HOST"):
+                    sent = _send_reset_email(body.get("email", ""), token)
+                return self._send_json({
+                    "ok": True, "email_sent": sent,
+                    "message": ("If that email has an account, a reset "
+                                "link is on its way." if sent else
+                                "Password reset by email is not set up "
+                                "yet — sign in with Google, or ask the "
+                                "admin to enable email.")})
+            if self.path == "/auth/reset":
+                ok = auth_db.reset_password(body.get("token", ""),
+                                            body.get("password", ""))
+                return self._send_json(
+                    {"ok": ok, "message": "Password updated — log in."
+                     if ok else "That reset link is invalid or expired."},
+                    200 if ok else 400)
             if self.path == "/auth/logout":
                 auth_db.delete_session(
                     self._cookies().get(auth.SESSION_COOKIE))
