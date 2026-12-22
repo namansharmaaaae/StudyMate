@@ -1093,7 +1093,7 @@ async function ask(e){
     if(!response.ok) throw new Error((await response.json()).error || 'Failed');
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
-    let buffer = '', final = null;
+    let buffer = '', final = null, revealQueue = '', revealTimer = null;
     for(;;){
       const {done, value} = await reader.read();
       if(done) break;
@@ -1106,12 +1106,21 @@ async function ask(e){
         const data = JSON.parse((block.match(/^data: (.*)$/m) || [])[1] || '{}');
         if(event === 'token'){
           pending.classList.remove('thinking');
-          textNode.textContent += data.text;
-          pending.scrollIntoView({behavior:'smooth', block:'end'});
+          revealQueue += data.text;
+          if(!revealTimer) revealTimer = setInterval(() => {
+            // Reveal a few characters at a time so the answer
+            // visibly flows instead of landing all at once.
+            const step = Math.max(2, Math.ceil(revealQueue.length / 40));
+            textNode.textContent += revealQueue.slice(0, step);
+            revealQueue = revealQueue.slice(step);
+            pending.scrollIntoView({behavior:'smooth', block:'end'});
+            if(!revealQueue){ clearInterval(revealTimer); revealTimer = null; }
+          }, 24);
         }
         if(event === 'done') final = data;
       }
     }
+    while(revealQueue) await new Promise(r => setTimeout(r, 60));
     pending.remove();
     const answer = final ? final.answer : textNode.textContent;
     addMsg(answer, 'bot',
