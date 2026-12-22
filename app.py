@@ -591,6 +591,7 @@ class Handler(BaseHTTPRequestHandler):
             workspace.store.save()
             send("done", {"citations": result["citations"],
                           "confidence": result.get("confidence"),
+                          "image": result.get("image"),
                           "answer": result["answer"]})
         except (BrokenPipeError, ConnectionResetError):
             pass  # client went away mid-stream

@@ -401,7 +401,11 @@ class StudyAssistant:
 
         mode = mode if mode in self.ANSWER_MODES else "standard"
         if not self.index:
-            return {"answer": "Add some notes first, then ask me anything about them.",
+            general = self._general_answer(question, mode, on_token)
+            if general:
+                return general
+            return {"answer": "Ask me anything — or upload notes and "
+                              "I'll answer from them.",
                     "citations": [], "mode": "empty", "confidence": None,
                     "answer_mode": mode}
         intent = self._intent_answer(question, lang=lang,
@@ -486,6 +490,12 @@ class StudyAssistant:
                         "source_id": source_id,
                         "translated": summary["translated"],
                         "rewritten_query": None}
+            general = self._general_answer(question, mode, on_token)
+            if general:
+                general["answer"] = ("That's not in your notes, but "
+                                     "here's what I know:\n\n"
+                                     + general["answer"])
+                return general
             return {
                 "answer": "I couldn't find that in your notes. Try rephrasing "
                           "with a keyword from the document, or ask me for "
@@ -540,7 +550,8 @@ class StudyAssistant:
         if lang and lang != "original":
             answer, translated = tr.translate(answer, lang)
         return {**result, "answer": answer, "mode": answer_mode,
-                "translated": translated}
+                "translated": translated,
+                "image": self._topic_image(question)}
 
     def _confidence(self, hits) -> dict:
         """Calibrated-ish confidence from the top hit's component scores."""
@@ -622,6 +633,51 @@ class StudyAssistant:
                 "as if for a 5-mark question.",
         "oneliner": "Answer in exactly one sentence.",
     }
+
+    def _general_answer(self, question, mode="standard", on_token=None):
+        """No notes needed: answer from general knowledge + a photo."""
+        class _C:  # minimal chunk-like for _llm_answer context
+            citation = "general knowledge"
+            text = ""
+        try:
+            answer = self._llm_answer(
+                question + " (Answer from your general knowledge, "
+                "beautifully and precisely, like a great teacher. "
+                "The student has not uploaded notes on this.)",
+                [(_C(), 0.0, {})], mode=mode, on_token=on_token)
+        except Exception as exc:
+            globals()["LAST_LLM_ERROR"] = f"{type(exc).__name__}: {exc}"[:300]
+            return None
+        return {"answer": answer, "citations": [], "mode": "general",
+                "confidence": None, "answer_mode": mode,
+                "image": self._topic_image(question)}
+
+    @staticmethod
+    def _topic_image(question: str):
+        """High-res topic photo from Wikipedia, or None."""
+        import urllib.parse
+        q = re.sub(r"\b(tell me about|what is|explain|describe|batao|"
+                   r"kya hai|ke baare me|about|the|a|an)\b", " ",
+                   question, flags=re.I).strip(" ?.")
+        if len(q) < 3:
+            return None
+        try:
+            url = ("https://en.wikipedia.org/w/api.php?action=query"
+                   "&generator=search&gsrsearch=" + urllib.parse.quote(q) +
+                   "&gsrlimit=1&prop=pageimages&piprop=original"
+                   "&format=json")
+            req = urllib.request.Request(
+                url, headers={"User-Agent": "StudyMate/1.0"})
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                data = json.loads(resp.read())
+            pages = (data.get("query") or {}).get("pages") or {}
+            for page in pages.values():
+                img = (page.get("original") or {}).get("source")
+                if img:
+                    return {"url": img, "title": page.get("title", q)}
+        except Exception:
+            pass
+        return None
 
     def _llm_answer(self, question: str, hits, history=None, mode: str = "standard", on_token=None) -> str:
         context = "\n\n".join(f"[{c.citation}]\n{c.text}" for c, _, _d in hits)
