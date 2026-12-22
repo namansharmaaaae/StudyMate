@@ -73,6 +73,12 @@
   header.shrunk .wordmark{font-size:14px}
   .composer{position:sticky;bottom:14px;background:var(--surface);
     box-shadow:0 14px 36px rgba(0,0,0,.10)}
+  body[data-page="ask"] main{display:flex;flex-direction:column;
+    min-height:calc(100dvh - 120px)}
+  body[data-page="ask"] #view-ask{flex:1;display:flex;flex-direction:column}
+  body[data-page="ask"] .chat-wrap{flex:1;display:flex;flex-direction:column}
+  body[data-page="ask"] #chat{flex:1}
+  body[data-page="ask"] .composer{position:sticky;bottom:18px;margin-top:auto}
   .doc-strip{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
   .doc-strip:empty{display:none}
   .doc-chip{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;
@@ -586,9 +592,9 @@
   <div class="auth-wrap">
     <div class="auth-side">
       <div class="logo">S</div>
-      <h2>Your notes, <em>answering back.</em></h2>
+      <h2>Ask anything. <em>Learn everything.</em></h2>
       <p>Upload your notes or a lecture, ask anything, and get answers
-         grounded in your own material — with citations.</p>
+         from your notes or anywhere — with pictures.</p>
       <div class="auth-points"><span>Voice questions</span><span>Hindi + Hinglish</span><span>Flashcards</span><span>Mock tests</span></div>
     </div>
     <div class="auth-main">
@@ -639,10 +645,9 @@
 <section id="view-home" class="view" hidden>
   <div class="hero">
     <div class="kicker">AI study assistant</div>
-    <h1>Your notes, answering back.</h1>
-    <p>Upload notes, PDFs or a YouTube lecture. Ask by typing or voice, in
-       English, Hindi or Hinglish — every answer is grounded in your own
-       material, with page citations.</p>
+    <h1>Ask anything. Learn everything.</h1>
+    <p>Study anything — from your PDFs, a YouTube lecture, or just by
+       asking. Answers in English, Hindi or Hinglish, with pictures.</p>
     <div class="hero-cta">
       <button class="btn-big magnetic" onclick="go('chat')">Start studying</button>
       <button class="btn-big ghost magnetic" onclick="go('chat');loadSample()">Try sample notes</button>
@@ -716,8 +721,8 @@
       <div id="chat">
         <div class="msg bot">
           <div class="who">StudyMate</div>
-          Tap + to upload your notes, then ask anything about them. I answer
-          only from your material and cite the page each claim came from.
+          Ask me anything — from your notes or from the world. Tap + to add
+          your PDFs, and I'll answer from them with sources and pictures.
         </div>
       </div>
       <div class="doc-strip" id="doc-strip" aria-label="Your uploaded notes"></div>
@@ -772,7 +777,7 @@
           </svg>
         </button>
         <input id="q" type="text" autocomplete="off"
-               placeholder="Ask a question about your notes…">
+               placeholder="Ask anything…">
         <button type="button" class="mic" id="mic-btn" onclick="toggleMic()"
                 title="Ask by voice" aria-label="Ask by voice">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -827,7 +832,7 @@
 </main>
 
 <footer>
-  <span>Answers grounded in your notes, with citations</span>
+  <span>Ask anything — from your notes or the world, with pictures</span>
   <span>Your library is private to your account.</span>
 </footer>
 
@@ -1176,7 +1181,7 @@ function toggleMic(){
     recognition.stop();
     btn.classList.remove('listening');
     btn.title = 'Ask by voice';
-    input.placeholder = 'Ask a question about your notes…';
+    input.placeholder = 'Ask anything…';
     input.focus();
     input.setSelectionRange(input.value.length, input.value.length);
     return;
@@ -1224,7 +1229,7 @@ function toggleMic(){
     }
     btn.classList.remove('listening');
     btn.title = 'Ask by voice';
-    input.placeholder = 'Ask a question about your notes…';
+    input.placeholder = 'Ask anything…';
   };
   recognition.start();
 }
