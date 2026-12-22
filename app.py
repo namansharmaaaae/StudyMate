@@ -64,7 +64,7 @@ class Workspace:
         self.user_id = user_id
         self.lock = threading.RLock()
         self.assistant = StudyAssistant()
-        self.store = Store(str(data_dir / "users" / str(user_id)))
+        self.store = Store(str(data_dir / "users" / str(user_id)), user_id=user_id)
         self.srs = study.SpacedRepetition(self.store.state["srs"])
         self.progress = study.ProgressTracker(self.store.state["progress"])
         for saved in self.store.state["documents"]:

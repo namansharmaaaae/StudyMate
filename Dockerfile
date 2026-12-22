@@ -13,7 +13,7 @@ COPY . .
 # fastembed + faiss give REAL semantic embeddings on the hosted copy
 # (the hashing fallback cannot understand paraphrased questions).
 RUN pip install --no-cache-dir pypdf youtube-transcript-api \
-      pytesseract pdf2image Pillow fastembed faiss-cpu numpy
+      pytesseract pdf2image Pillow psycopg[binary] fastembed faiss-cpu numpy
 # Pre-download the embedding model at build time so cold starts do
 # not pay for it.
 RUN python -c "from fastembed import TextEmbedding; \

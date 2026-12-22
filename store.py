@@ -14,7 +14,15 @@ from pathlib import Path
 
 
 class Store:
-    def __init__(self, directory: str | None = None):
+    def __init__(self, directory: str | None = None, user_id: int | None = None):
+        self.user_id = user_id
+        self._db = None
+        import db as dbmod
+        if dbmod.database_url() and user_id is not None:
+            self._db = dbmod.DB(Path(directory or ".") / "unused.db")
+            self._db.execute(
+                "CREATE TABLE IF NOT EXISTS user_state ("
+                "user_id INTEGER PRIMARY KEY, state JSONB NOT NULL)")
         self.dir = Path(directory or os.environ.get(
             "STUDY_MATE_DATA_DIR", "studymate_data"))
         self.path = self.dir / "state.json"
@@ -28,6 +36,16 @@ class Store:
         self.load()
 
     def load(self) -> None:
+        if self._db is not None:
+            rows = self._db.execute(
+                "SELECT state FROM user_state WHERE user_id = ?",
+                (self.user_id,))
+            if rows:
+                saved = rows[0]["state"]
+                if isinstance(saved, str):
+                    saved = json.loads(saved)
+                self.state.update({k: saved[k] for k in self.state if k in saved})
+            return
         try:
             saved = json.loads(self.path.read_text(encoding="utf-8"))
             if isinstance(saved, dict):
@@ -36,6 +54,12 @@ class Store:
             pass  # missing/corrupt state file -> start fresh
 
     def save(self) -> None:
+        if self._db is not None:
+            self._db.execute(
+                "INSERT INTO user_state (user_id, state) VALUES (?, ?::jsonb)"
+                " ON CONFLICT (user_id) DO UPDATE SET state = EXCLUDED.state",
+                (self.user_id, json.dumps(self.state)))
+            return
         with self._lock:
             self.dir.mkdir(parents=True, exist_ok=True)
             tmp = self.path.with_suffix(".json.tmp")

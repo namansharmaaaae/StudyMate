@@ -19,6 +19,8 @@ import os
 import re
 import secrets
 import sqlite3
+
+import db as dbmod
 import threading
 import time
 import urllib.parse
@@ -89,57 +91,51 @@ class AuthDB:
         self.dir.mkdir(parents=True, exist_ok=True)
         self.path = self.dir / "auth.db"
         self._lock = threading.Lock()
-        self._conn = sqlite3.connect(self.path, check_same_thread=False)
-        self._conn.row_factory = sqlite3.Row
-        with self._lock, self._conn:
-            self._conn.executescript(
-                """
-                CREATE TABLE IF NOT EXISTS users (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    email TEXT NOT NULL UNIQUE COLLATE NOCASE,
-                    name TEXT NOT NULL DEFAULT '',
-                    password_hash TEXT,
-                    google_sub TEXT UNIQUE,
-                    created_at REAL NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS sessions (
-                    token_hash TEXT PRIMARY KEY,
-                    user_id INTEGER NOT NULL REFERENCES users(id),
-                    created_at REAL NOT NULL,
-                    expires_at REAL NOT NULL
-                );
-                """)
+        self.db = dbmod.DB(self.path)
+        if self.db.pg:
+            self.db.script([
+                "CREATE TABLE IF NOT EXISTS users (id SERIAL PRIMARY KEY,"
+                " email TEXT NOT NULL UNIQUE, name TEXT NOT NULL DEFAULT '',"
+                " password_hash TEXT, google_sub TEXT UNIQUE,"
+                " created_at DOUBLE PRECISION NOT NULL)",
+                "CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY,"
+                " user_id INTEGER NOT NULL, created_at DOUBLE PRECISION NOT NULL,"
+                " expires_at DOUBLE PRECISION NOT NULL)"])
+        else:
+            self.db.script([
+                "CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY"
+                " AUTOINCREMENT, email TEXT NOT NULL UNIQUE COLLATE NOCASE,"
+                " name TEXT NOT NULL DEFAULT '', password_hash TEXT,"
+                " google_sub TEXT UNIQUE, created_at REAL NOT NULL)",
+                "CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY,"
+                " user_id INTEGER NOT NULL REFERENCES users(id),"
+                " created_at REAL NOT NULL, expires_at REAL NOT NULL)"])
 
     # -- users ---------------------------------------------------------------
     @staticmethod
-    def _public(row: sqlite3.Row) -> dict:
+    def _public(row: dict) -> dict:
         return {"id": row["id"], "email": row["email"],
                 "name": row["name"] or row["email"].split("@")[0]}
 
     def register(self, email: str, password: str, name: str = "") -> dict:
         email, name = validate_credentials(email, password, name)
         with self._lock:
-            existing = self._conn.execute(
-                "SELECT id FROM users WHERE email = ?", (email,)).fetchone()
+            existing = (self.db.execute("SELECT id FROM users WHERE email = ?", (email,)) or [None])[0]
             if existing:
                 raise AuthError(
                     "An account with this email already exists. Log in instead.",
                     409)
-            with self._conn:
-                cursor = self._conn.execute(
-                    "INSERT INTO users (email, name, password_hash, created_at)"
-                    " VALUES (?, ?, ?, ?)",
-                    (email, name, _hash_password(password), time.time()))
-            row = self._conn.execute(
-                "SELECT * FROM users WHERE id = ?",
-                (cursor.lastrowid,)).fetchone()
+            new_id = self.db.insert_id(
+                "INSERT INTO users (email, name, password_hash, created_at)"
+                " VALUES (?, ?, ?, ?)",
+                (email, name, _hash_password(password), time.time()))
+            row = (self.db.execute("SELECT * FROM users WHERE id = ?", (new_id,)) or [None])[0]
         return self._public(row)
 
     def authenticate(self, email: str, password: str) -> dict:
         email = (email or "").strip().lower()
         with self._lock:
-            row = self._conn.execute(
-                "SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+            row = (self.db.execute("SELECT * FROM users WHERE email = ?", (email,)) or [None])[0]
         # Generic error either way: never reveal whether the email exists.
         if row is None or not _check_password(password or "",
                                               row["password_hash"]):
@@ -152,42 +148,34 @@ class AuthDB:
         if not google_sub or not _EMAIL_RE.match(email):
             raise AuthError("Google did not return a usable account.", 400)
         with self._lock:
-            row = self._conn.execute(
-                "SELECT * FROM users WHERE google_sub = ?",
-                (google_sub,)).fetchone()
+            row = (self.db.execute("SELECT * FROM users WHERE google_sub = ?", (google_sub,)) or [None])[0]
             if row is None:
-                row = self._conn.execute(
-                    "SELECT * FROM users WHERE email = ?",
-                    (email,)).fetchone()
+                row = (self.db.execute("SELECT * FROM users WHERE email = ?", (email,)) or [None])[0]
             if row is None:
-                with self._conn:
-                    cursor = self._conn.execute(
-                        "INSERT INTO users (email, name, google_sub, created_at)"
-                        " VALUES (?, ?, ?, ?)",
-                        (email, (name or "").strip()[:80], google_sub,
-                         time.time()))
-                user_id = cursor.lastrowid
+                user_id = self.db.insert_id(
+                    "INSERT INTO users (email, name, google_sub, created_at)"
+                    " VALUES (?, ?, ?, ?)",
+                    (email, (name or "").strip()[:80], google_sub,
+                     time.time()))
             else:
                 user_id = row["id"]
-                with self._conn:
-                    # Link the Google identity to the existing account.
-                    self._conn.execute(
+                if True:
+                    self.db.execute(
                         "UPDATE users SET google_sub = ?,"
                         " name = CASE WHEN name = '' THEN ? ELSE name END"
                         " WHERE id = ?",
                         (google_sub, (name or "").strip()[:80], user_id))
-            row = self._conn.execute(
-                "SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+            row = (self.db.execute("SELECT * FROM users WHERE id = ?", (user_id,)) or [None])[0]
         return self._public(row)
 
     # -- sessions --------------------------------------------------------------
     def create_session(self, user_id: int) -> str:
         token = secrets.token_urlsafe(32)
         now = time.time()
-        with self._lock, self._conn:
-            self._conn.execute(
+        with self._lock:
+            self.db.execute(
                 "DELETE FROM sessions WHERE expires_at < ?", (now,))
-            self._conn.execute(
+            self.db.execute(
                 "INSERT INTO sessions (token_hash, user_id, created_at,"
                 " expires_at) VALUES (?, ?, ?, ?)",
                 (_token_hash(token), user_id, now, now + SESSION_TTL_SECONDS))
@@ -197,17 +185,18 @@ class AuthDB:
         if not token:
             return None
         with self._lock:
-            row = self._conn.execute(
+            rows = self.db.execute(
                 "SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id"
                 " WHERE s.token_hash = ? AND s.expires_at > ?",
-                (_token_hash(token), time.time())).fetchone()
+                (_token_hash(token), time.time()))
+            row = rows[0] if rows else None
         return self._public(row) if row else None
 
     def delete_session(self, token: str | None) -> None:
         if not token:
             return
-        with self._lock, self._conn:
-            self._conn.execute(
+        with self._lock:
+            self.db.execute(
                 "DELETE FROM sessions WHERE token_hash = ?",
                 (_token_hash(token),))
 
