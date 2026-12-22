@@ -134,7 +134,19 @@ class VectorIndex:
         self._vectors: list[list[float]] = []
         if not self.chunks:
             return
-        self._vectors = embedder.encode([c.text for c in self.chunks])
+        # Embedding cache on the embedder: re-uploading must not
+        # re-embed every old document. Only new chunk text is encoded.
+        cache = getattr(embedder, "_vector_cache", None)
+        if cache is None:
+            cache = embedder._vector_cache = {}
+        keys = [hashlib.md5(c.text.encode()).hexdigest()
+                for c in self.chunks]
+        missing = [c.text for c, k in zip(self.chunks, keys)
+                   if k not in cache]
+        if missing:
+            for text, vec in zip(missing, embedder.encode(missing)):
+                cache[hashlib.md5(text.encode()).hexdigest()] = vec
+        self._vectors = [cache[k] for k in keys]
         try:
             import faiss
             import numpy as np
