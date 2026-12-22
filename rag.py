@@ -368,7 +368,9 @@ class StudyAssistant:
             hits = [(c, 0.0, {}) for c in sample]
             try:
                 answer = self._llm_answer(question, hits, mode=mode, on_token=on_token)
-            except Exception:
+            except Exception as exc:
+                globals()["LAST_LLM_ERROR"] = f"{type(exc).__name__}: {exc}"[:300]
+                print(f"LLM summary failed: {exc}", flush=True)
                 summary = self.summary(lang="original", source_id=source_id)
                 if not summary["points"]:
                     return None
