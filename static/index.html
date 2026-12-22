@@ -608,7 +608,7 @@
       <div id="chat">
         <div class="msg bot">
           <div class="who">StudyMate</div>
-          Add your notes on the left, then ask anything about them. I answer
+          Tap + to upload your notes, then ask anything about them. I answer
           only from your material and cite the page each claim came from.
         </div>
       </div>
@@ -655,6 +655,13 @@
         <span id="scope-note"></span>
       </div>
       <form class="composer" onsubmit="ask(event)">
+        <button type="button" class="mic" onclick="$('file').click()"
+                title="Upload notes" aria-label="Upload notes">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round">
+            <path d="M12 5v14M5 12h14"></path>
+          </svg>
+        </button>
         <input id="q" type="text" autocomplete="off"
                placeholder="Ask a question about your notes…">
         <button type="button" class="mic" id="mic-btn" onclick="toggleMic()"
