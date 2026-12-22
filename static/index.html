@@ -748,7 +748,7 @@
 </main>
 
 <footer>
-  <span>Hybrid retrieval · TF-IDF + embeddings in FAISS</span>
+  <span>Answers grounded in your notes, with citations</span>
   <span>Your library is private to your account.</span>
 </footer>
 
@@ -784,18 +784,16 @@ function renderDocs(stats){
         <div class="doc">
           <div class="meta">
             <div class="name" title="${esc(d.name)}">${esc(d.name)}</div>
-            <small>${d.pages} page${d.pages === 1 ? '' : 's'} · ${d.chunks} chunks · ${d.words.toLocaleString()} words</small>
+            <small>${d.pages} page${d.pages === 1 ? '' : 's'} · Ready</small>
           </div>
           <button class="quiet" onclick="removeDoc('${d.id}')">Remove</button>
         </div>`).join('')
     : '<p class="empty">No documents yet.</p>';
 
-  const r = stats.retrieval || {};
-  $('status').textContent = stats.total_chunks
-    ? `${stats.total_chunks} chunks indexed · ${r.mode || ''}` +
-      (r.embedder ? ` · ${r.embedder} (${r.embedding_dim}d, ${r.vector_backend})` : '') +
-      (r.reranker ? ` · re-ranker: ${r.reranker}` : '') +
-      ` · ${stats.llm_enabled ? 'LLM answers' : 'extractive answers'}`
+  // Backend stats (chunks, embedder, scores) stay in the API for
+  // debugging; the user only needs to know their notes are ready.
+  $('status').textContent = stats.documents.length
+    ? 'Your notes are ready — ask anything.'
     : '';
   renderProgress(stats.progress);
 
@@ -933,7 +931,7 @@ function addMsg(text, cls, citations, confidence){
     const el = document.createElement('div');
     el.className = 'cite';
     el.innerHTML = `<b>${esc(c.source)}</b> ` +
-      `<span class="scores">relevance ${c.score} · TF-IDF ${c.tfidf_score ?? '–'} · dense ${c.dense_score ?? '–'}${c.rerank_score != null ? ' · re-rank ' + c.rerank_score : ''}</span><br>`;
+      '';
     el.append(document.createTextNode(c.excerpt));
     div.append(el);
   });
