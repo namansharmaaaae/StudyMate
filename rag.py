@@ -675,10 +675,12 @@ class StudyAssistant:
     def _topic_image(question: str):
         """High-res topic photo from Wikipedia, or None."""
         import urllib.parse
-        q = re.sub(r"\b(tell me about|what is|who is|explain|describe|"
-                   r"batao|kya hai|ke baare me|about|the|a|an|of|in|"
-                   r"pm|prime minister)\b", " ",
-                   question, flags=re.I).strip(" ?.")
+        q = re.sub(r"\b(tell me about|tell me|give me|what is|who is|"
+                   r"explain|describe|something|anything|information|"
+                   r"details|please|batao|kya hai|ke baare me|about|"
+                   r"the|a|an|of|in|pm|prime minister)\b", " ",
+                   question, flags=re.I)
+        q = re.sub(r"\s+", " ", q).strip(" ?.")
         if "prime minister" in question.lower() or " pm " in \
                 f" {question.lower()} ":
             q = "Narendra Modi"
@@ -697,7 +699,12 @@ class StudyAssistant:
                 data = json.loads(resp.read())
             pages = (data.get("query") or {}).get("pages") or {}
             qwords = {w.lower() for w in q.split() if len(w) > 2}
-            for page in pages.values():
+            # Wikipedia returns pages keyed by pageid, not in search
+            # rank order; "index" carries the rank. Without sorting,
+            # a lower-ranked match (e.g. Bruno Mars) can win.
+            ranked = sorted(pages.values(),
+                            key=lambda p: p.get("index", 999))
+            for page in ranked:
                 img = (page.get("original") or {}).get("source")
                 title = page.get("title", "")
                 if img and qwords & {w.lower().strip('(),')
