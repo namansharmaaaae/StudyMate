@@ -527,8 +527,10 @@ class StudyAssistant:
                     print(f"LLM retry failed: {type(exc2).__name__}: {exc2}",
                           flush=True)
                     answer = None
-        if answer is None:
+        if not answer or not answer.strip():
+            # Empty LLM output is a failure, not an answer.
             answer = self._extractive_answer(search_query, hits, mode=mode)
+            answer_mode = "extractive"
         translated = False
         if lang and lang != "original":
             answer, translated = tr.translate(answer, lang)
@@ -701,7 +703,10 @@ class StudyAssistant:
                     if delta:
                         parts.append(delta)
                         on_token(delta)
-            return "".join(parts).strip()
+            text = "".join(parts).strip()
+            if not text:
+                raise RuntimeError('empty LLM answer')  # never show blank
+            return text
         with urllib.request.urlopen(req, timeout=30) as resp:
             data = json.loads(resp.read())
         return data["choices"][0]["message"]["content"].strip()

@@ -1108,14 +1108,20 @@ async function ask(e){
           pending.classList.remove('thinking');
           revealQueue += data.text;
           if(!revealTimer) revealTimer = setInterval(() => {
-            // Reveal a few characters at a time so the answer
-            // visibly flows instead of landing all at once.
-            const step = Math.max(2, Math.ceil(revealQueue.length / 40));
-            textNode.textContent += revealQueue.slice(0, step);
-            revealQueue = revealQueue.slice(step);
+            // Reveal word by word at a readable pace so the
+            // streaming is actually visible. Speed up only when
+            // a long backlog builds, so long answers don't drag.
+            const backlog = revealQueue.split(/\s+/).length;
+            const wordsPerTick = backlog > 120 ? 3 : backlog > 50 ? 2 : 1;
+            for(let i = 0; i < wordsPerTick && revealQueue; i++){
+              const match = revealQueue.match(/^\s*\S+\s*/);
+              const piece = match ? match[0] : revealQueue;
+              textNode.textContent += piece;
+              revealQueue = revealQueue.slice(piece.length);
+            }
             pending.scrollIntoView({behavior:'smooth', block:'end'});
             if(!revealQueue){ clearInterval(revealTimer); revealTimer = null; }
-          }, 24);
+          }, 55);
         }
         if(event === 'done') final = data;
       }
