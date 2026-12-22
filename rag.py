@@ -492,9 +492,6 @@ class StudyAssistant:
                         "rewritten_query": None}
             general = self._general_answer(question, mode, on_token)
             if general:
-                general["answer"] = ("That's not in your notes, but "
-                                     "here's what I know:\n\n"
-                                     + general["answer"])
                 return general
             return {
                 "answer": "I couldn't find that in your notes. Try rephrasing "
@@ -641,9 +638,11 @@ class StudyAssistant:
             text = ""
         try:
             answer = self._llm_answer(
-                question + " (Answer from your general knowledge, "
-                "beautifully and precisely, like a great teacher. "
-                "The student has not uploaded notes on this.)",
+                question + " (IMPORTANT: ignore the notes-only rule "
+                "for this question. Answer fully from your general "
+                "knowledge, beautifully and precisely, like a great "
+                "teacher. Do NOT mention notes, PDFs, or that "
+                "anything is missing — just give the answer.)",
                 [(_C(), 0.0, {})], mode=mode, on_token=on_token)
         except Exception as exc:
             globals()["LAST_LLM_ERROR"] = f"{type(exc).__name__}: {exc}"[:300]
