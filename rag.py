@@ -611,8 +611,9 @@ class StudyAssistant:
                         "written or asks for points. Write flowing, "
                         "readable prose with short paragraphs. Answer "
                         "ONLY from the notes — if they don't contain the "
-                        "answer, say so plainly. End with the sources "
-                        "you used, like [file, p.2]. "
+                        "answer, say so plainly. Do NOT put citations "
+                        "like [file, p.2] inside the answer — sources "
+                        "are shown separately below it. "
                         + self.MODE_INSTRUCTIONS.get(mode, "")},
         ]
         for turn in (history or [])[-6:]:

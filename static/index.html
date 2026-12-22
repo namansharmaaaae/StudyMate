@@ -1017,15 +1017,16 @@ function addMsg(text, cls, citations, confidence){
     who.className = 'who'; who.textContent = 'StudyMate';
     div.append(who);
   }
-  div.append(document.createTextNode(text));
-  (citations || []).forEach(c => {
+  const cleanText = cls === 'bot'
+    ? text.replace(/\s*\[[^\]]*,\s*p\.\d+\]/g, '').trim() : text;
+  div.append(document.createTextNode(cleanText));
+  if((citations || []).length){
     const el = document.createElement('div');
     el.className = 'cite';
-    el.innerHTML = `<b>${esc(c.source)}</b> ` +
-      '';
-    el.append(document.createTextNode(c.excerpt));
+    const seen = [...new Set(citations.map(c => c.source))];
+    el.textContent = 'Source: ' + seen.join(' · ');
     div.append(el);
-  });
+  }
   if(cls === 'bot' && text){
     const actions = document.createElement('div');
     actions.className = 'msg-actions';
@@ -1115,6 +1116,7 @@ async function ask(e){
     const answer = final ? final.answer : textNode.textContent;
     addMsg(answer, 'bot',
            final ? final.citations : [], final ? final.confidence : null);
+    lastAnswer = answer;
     speak(answer);
   }catch(err){
     pending.remove();
@@ -1200,16 +1202,19 @@ function toggleMic(){
   recognition.start();
 }
 
+let lastAnswer = '';
 function toggleSpeak(btn){
   speakAnswers = !speakAnswers;
   btn.setAttribute('aria-pressed', String(speakAnswers));
+  btn.textContent = speakAnswers ? 'Stop reading' : 'Read aloud';
+  if(speakAnswers && lastAnswer) speak(lastAnswer);
   if(!speakAnswers && window.speechSynthesis) speechSynthesis.cancel();
 }
 
 function speak(text){
   if(!speakAnswers || !window.speechSynthesis || !text) return;
   speechSynthesis.cancel();
-  const clean = text.replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim();
+  const clean = text.replace(/\[[^\]]*,\s*p\.\d+\]/g, '').replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim();
   const utterance = new SpeechSynthesisUtterance(clean);
   const lang = $('lang-picker').value;
   utterance.lang = lang === 'hinglish' ? 'hi-IN'
