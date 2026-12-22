@@ -143,29 +143,37 @@ def _run_upload_job(job_id: str, user_id: int, name: str, body: dict) -> None:
 
 
 def _send_otp_email(email: str, code: str) -> bool:
-    import smtplib
-    from email.message import EmailMessage
+    """Brevo HTTP API (Render free blocks SMTP ports)."""
+    import urllib.request
+    key = os.environ.get("BREVO_API_KEY", "")
+    if not key:
+        globals()["LAST_SMTP_ERROR"] = "BREVO_API_KEY not set"
+        return False
+    payload = json.dumps({
+        "sender": {"email": os.environ.get("SMTP_FROM",
+                                           "studymate@localhost"),
+                   "name": "StudyMate"},
+        "to": [{"email": email}],
+        "subject": f"{code} is your StudyMate reset code",
+        "textContent": (f"Your StudyMate password reset code is {code}.\n"
+                        "It expires in 10 minutes. If you did not ask "
+                        "for this, ignore this email."),
+    }).encode()
+    req = urllib.request.Request(
+        "https://api.brevo.com/v3/smtp/email", data=payload,
+        headers={"api-key": key, "Content-Type": "application/json",
+                 "User-Agent": "StudyMate/1.0"})
     try:
-        msg = EmailMessage()
-        msg["Subject"] = f"{code} is your StudyMate reset code"
-        msg["From"] = os.environ.get("SMTP_FROM", "studymate@localhost")
-        msg["To"] = email
-        msg.set_content(
-            f"Your StudyMate password reset code is {code}.\n"
-            "It expires in 10 minutes. If you did not ask for this, "
-            "ignore this email.")
-        with smtplib.SMTP(os.environ["SMTP_HOST"],
-                          int(os.environ.get("SMTP_PORT", "587")),
-                          timeout=20) as smtp:
-            smtp.starttls()
-            if os.environ.get("SMTP_USER"):
-                smtp.login(os.environ["SMTP_USER"],
-                           os.environ.get("SMTP_PASSWORD", ""))
-            smtp.send_message(msg)
-        return True
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            return resp.status in (200, 201)
     except Exception as exc:
-        globals()["LAST_SMTP_ERROR"] = f"{type(exc).__name__}: {exc}"
-        print(f"otp email failed: {exc}", flush=True)
+        detail = ""
+        try:
+            detail = exc.read().decode()[:200]
+        except Exception:
+            pass
+        globals()["LAST_SMTP_ERROR"] = f"{type(exc).__name__}: {exc} {detail}"
+        print(f"otp email failed: {exc} {detail}", flush=True)
         return False
 
 
@@ -518,7 +526,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/auth/forgot":
                 code = auth_db.create_otp(body.get("email", ""))
                 sent = False
-                if code and os.environ.get("SMTP_HOST"):
+                if code and os.environ.get("BREVO_API_KEY"):
                     sent = _send_otp_email(body.get("email", ""), code)
                 return self._send_json({
                     "ok": True, "email_sent": sent,
