@@ -36,6 +36,7 @@ STOPWORDS = set(
     what which who whom how why where""".split()
 )
 
+LAST_LLM_ERROR = None
 TOKEN_RE = re.compile(r"[^\W_][\w\-']*", re.UNICODE)
 SENTENCE_RE = re.compile(r"(?<=[.!?।])\s+(?=[A-Z0-9ऀ-ॿঀ-৿஀-௿ఀ-౿])")
 
@@ -517,6 +518,7 @@ class StudyAssistant:
                 # streaming, and only then fall back to extractive.
                 print(f"LLM answer failed: {type(exc).__name__}: {exc}",
                       flush=True)
+                globals()["LAST_LLM_ERROR"] = f"{type(exc).__name__}: {exc}"[:300]
                 try:
                     answer = self._llm_answer(question, hits,
                                               history=history, mode=mode)
@@ -526,6 +528,7 @@ class StudyAssistant:
                 except Exception as exc2:
                     print(f"LLM retry failed: {type(exc2).__name__}: {exc2}",
                           flush=True)
+                    globals()["LAST_LLM_ERROR"] = f"{type(exc2).__name__}: {exc2}"[:300]
                     answer = None
         if not answer or not answer.strip():
             # Empty LLM output is a failure, not an answer.

@@ -285,7 +285,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(html)
             elif path == "/auth/config":
-                self._send_json({"google_enabled": auth.google_enabled()})
+                import rag as ragmod
+                self._send_json({"google_enabled": auth.google_enabled(),
+                                 "llm_error": ragmod.LAST_LLM_ERROR})
             elif path == "/auth/me":
                 user = self._current_user()
                 self._send_json({"user": user,
