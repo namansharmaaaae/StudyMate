@@ -400,6 +400,9 @@ class StudyAssistant:
         import translate as tr
 
         mode = mode if mode in self.ANSWER_MODES else "standard"
+        personal = self._personal_answer(question, user_name, on_token)
+        if personal:
+            return personal
         if not self.index:
             general = self._general_answer(question, mode, on_token)
             if general:
@@ -652,13 +655,35 @@ class StudyAssistant:
                 "image": self._topic_image(question)}
 
     @staticmethod
+    def _personal_answer(self, question, user_name, on_token):
+        q = question.lower()
+        if not user_name:
+            return None
+        if any(p in q for p in ("my name", "mera naam", "who am i",
+                                "main kaun", "me kaun")):
+            answer = (f"Your name is {user_name}. You're logged in "
+                      f"to StudyMate as {user_name}, so I remember "
+                      "you across chats.")
+            if on_token:
+                for word in answer.split(" "):
+                    on_token(word + " ")
+            return {"answer": answer, "citations": [],
+                    "mode": "personal", "confidence": None,
+                    "answer_mode": "standard", "image": None}
+        return None
+
+    @staticmethod
     def _topic_image(question: str):
         """High-res topic photo from Wikipedia, or None."""
         import urllib.parse
-        q = re.sub(r"\b(tell me about|what is|explain|describe|batao|"
-                   r"kya hai|ke baare me|about|the|a|an)\b", " ",
+        q = re.sub(r"\b(tell me about|what is|who is|explain|describe|"
+                   r"batao|kya hai|ke baare me|about|the|a|an|of|in|"
+                   r"pm|prime minister)\b", " ",
                    question, flags=re.I).strip(" ?.")
-        if len(q) < 3:
+        if "prime minister" in question.lower() or " pm " in \
+                f" {question.lower()} ":
+            q = "Narendra Modi"
+        if len(q) < 4 or len(q.split()) > 6:
             return None
         try:
             url = ("https://en.wikipedia.org/w/api.php?action=query"
