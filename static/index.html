@@ -52,6 +52,28 @@
   .corner-nav a:hover{color:var(--text)}
   .corner-nav a.active{background:var(--accent);color:var(--accent-text)}
   body.auth-page .corner-nav{display:none}
+  .upload-toast{position:fixed;left:50%;bottom:84px;transform:translate(-50%,16px);
+    z-index:40;width:min(380px,calc(100vw - 32px));background:var(--surface);
+    border:1px solid var(--border);border-radius:16px;padding:16px 18px;
+    box-shadow:0 18px 44px rgba(0,0,0,.16);opacity:0;pointer-events:none;
+    transition:all .35s var(--ease)}
+  .upload-toast.show{opacity:1;transform:translate(-50%,0)}
+  .upload-toast .row1{display:flex;align-items:center;gap:10px}
+  .spinner{width:18px;height:18px;border-radius:50%;flex:none;
+    border:2.5px solid var(--border);border-top-color:var(--text);
+    animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .upload-toast.done .spinner{animation:none;border-color:#1a9e54;
+    background:#1a9e54;position:relative}
+  .upload-toast .name{font-weight:620;font-size:14px;white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis}
+  .upload-toast .stage{color:var(--muted);font-size:13px;margin-top:3px}
+  .upload-bar{height:5px;border-radius:99px;background:var(--surface-2);
+    margin-top:12px;overflow:hidden}
+  .upload-bar i{display:block;height:100%;width:38%;border-radius:99px;
+    background:var(--accent);animation:slide 1.2s var(--ease) infinite}
+  .upload-toast.done .upload-bar i{animation:none;width:100%;background:#1a9e54}
+  @keyframes slide{0%{transform:translateX(-110%)}100%{transform:translateX(280%)}}
   body[data-page="ask"] #view-app,body[data-page="remember"] #view-app{grid-template-columns:minmax(0,1fr)}
   body[data-page="ask"] aside,body[data-page="remember"] aside{display:none}
   body[data-page="upload"] #view-app,body[data-page="youtube"] #view-app{grid-template-columns:minmax(0,640px);justify-content:center}
@@ -477,6 +499,13 @@
 </header>
 
 
+<div class="upload-toast" id="upload-toast" role="status" aria-live="polite">
+  <div class="row1"><div class="spinner"></div>
+    <div style="min-width:0"><div class="name" id="upload-name"></div>
+    <div class="stage" id="upload-stage"></div></div></div>
+  <div class="upload-bar"><i></i></div>
+</div>
+
 <nav class="corner-nav" aria-label="Features">
   <a href="#/home" data-page-link="home">Home</a>
   <a href="#/ask" data-page-link="ask">Ask</a>
@@ -818,8 +847,23 @@ async function loadSample(){
 }
 async function removeDoc(id){ renderDocs(await api('/api/remove', {id})); }
 
+let uploadTimer = null;
+function uploadToast(name, stage, done){
+  const toast = $('upload-toast');
+  $('upload-name').textContent = name;
+  $('upload-stage').textContent = stage;
+  toast.classList.toggle('done', !!done);
+  toast.classList.add('show');
+  if(done) setTimeout(() => toast.classList.remove('show'), 3200);
+}
 async function uploadFile(f){
   if(!f) return;
+  const started = Date.now();
+  const tick = stage => () => uploadToast(f.name,
+    `${stage} · ${Math.round((Date.now()-started)/1000)}s`);
+  let stageFn = tick('Uploading');
+  stageFn();
+  uploadTimer = setInterval(() => stageFn(), 1000);
   try{
     let payload;
     if(/\.(pdf|docx|pptx|png|jpe?g|webp|bmp)$/i.test(f.name)){
@@ -831,11 +875,11 @@ async function uploadFile(f){
     } else {
       payload = {name:f.name, text: await f.text()};
     }
+    stageFn = tick('Reading your notes');
     let result = await api('/api/upload', payload);
     if(result.status === 'processing' && result.job){
       // Scanned PDF: OCR runs in the background; poll until done.
-      $('status').textContent =
-        `Reading scanned pages of ${f.name} with OCR… this can take a minute.`;
+      stageFn = tick('Scanned pages — reading with OCR, this takes a bit');
       for(;;){
         await new Promise(r => setTimeout(r, 3000));
         result = await api('/api/job?id=' + result.job);
@@ -843,8 +887,14 @@ async function uploadFile(f){
         if(result.status === 'error') throw new Error(result.error);
       }
     }
+    clearInterval(uploadTimer);
+    uploadToast(f.name, 'Added to your library — ask away', true);
     renderDocs(result);
-  }catch(err){ alert(err.message); }
+  }catch(err){
+    clearInterval(uploadTimer);
+    $('upload-toast').classList.remove('show');
+    alert(err.message);
+  }
 }
 
 const drop = $('drop'), fileInput = $('file');
