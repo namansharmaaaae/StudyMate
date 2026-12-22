@@ -654,7 +654,6 @@ class StudyAssistant:
                 "confidence": None, "answer_mode": mode,
                 "image": self._topic_image(question)}
 
-    @staticmethod
     def _personal_answer(self, question, user_name, on_token):
         q = question.lower()
         if not user_name:
