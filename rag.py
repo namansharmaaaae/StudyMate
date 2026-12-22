@@ -388,7 +388,7 @@ class StudyAssistant:
                 "source_id": source_id, "translated": translated,
                 "rewritten_query": None}
 
-    def ask(self, question: str, top_k: int = 4,
+    def ask(self, question: str, top_k: int = 8,
             history: list[dict] | None = None, mode: str = "standard",
             lang: str = "original", source_id: str | None = None,
             on_token=None) -> dict:
@@ -407,6 +407,12 @@ class StudyAssistant:
         if intent is not None:
             return intent
         search_query = self.rewrite_query(question, history)
+        # Hinglish question words carry no retrieval signal against
+        # English notes; drop them so content words dominate.
+        search_query = re.sub(
+            r"\b(kaisa|kaisi|kaise|kya|hai|tha|thi|the|batao|samjhao|"
+            r"kyun|kyu|kab|kahan|kaun|mera|meri|mujhe|u|ur)\b",
+            " ", search_query, flags=re.I).strip() or search_query
         # Cross-language questions: a Hindi question over English notes
         # (or the reverse) retrieves far better translated to English,
         # since the dense embedder is English-first. TF-IDF still sees
@@ -506,8 +512,21 @@ class StudyAssistant:
                 answer = self._llm_answer(question, hits, history=history,
                                           mode=mode, on_token=on_token)
                 answer_mode = "llm"
-            except Exception:
-                answer = None  # fall back to extractive answering
+            except Exception as exc:
+                # Never fail silently: log it, retry once without
+                # streaming, and only then fall back to extractive.
+                print(f"LLM answer failed: {type(exc).__name__}: {exc}",
+                      flush=True)
+                try:
+                    answer = self._llm_answer(question, hits,
+                                              history=history, mode=mode)
+                    answer_mode = "llm"
+                    if on_token and answer:
+                        on_token(answer)
+                except Exception as exc2:
+                    print(f"LLM retry failed: {type(exc2).__name__}: {exc2}",
+                          flush=True)
+                    answer = None
         if answer is None:
             answer = self._extractive_answer(search_query, hits, mode=mode)
         translated = False
