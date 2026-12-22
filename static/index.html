@@ -52,6 +52,26 @@
   .corner-nav a:hover{color:var(--text)}
   .corner-nav a.active{background:var(--accent);color:var(--accent-text)}
   body.auth-page .corner-nav{display:none}
+  /* premium gradient wash — subtle, minimal, not AI-slop purple */
+  body{background:
+    radial-gradient(900px 480px at 85% -10%, rgba(255,214,165,.35), transparent 60%),
+    radial-gradient(800px 520px at -10% 20%, rgba(190,220,255,.32), transparent 60%),
+    radial-gradient(700px 500px at 50% 115%, rgba(205,240,215,.30), transparent 60%),
+    var(--bg)}
+  .hero h1{background:linear-gradient(92deg,var(--text) 30%,#8a6d3b 75%,var(--text));
+    -webkit-background-clip:text;background-clip:text;color:transparent}
+  .feature{background:linear-gradient(160deg,var(--surface),color-mix(in srgb,var(--surface) 82%,#ffe9c9));
+    transition:transform .35s var(--ease),border-color .35s var(--ease),box-shadow .35s var(--ease)}
+  .feature:hover{box-shadow:0 18px 40px rgba(60,45,20,.10)}
+  .corner-nav{backdrop-filter:saturate(1.5) blur(14px);
+    background:color-mix(in srgb,var(--surface) 78%,transparent)}
+  .corner-nav a{transition:all .3s var(--ease)}
+  .corner-nav a.active{background:linear-gradient(135deg,#26221c,#574a33)}
+  header{transition:all .35s var(--ease)}
+  header.shrunk .bar{padding-top:8px;padding-bottom:8px}
+  header.shrunk .wordmark{font-size:14px}
+  .composer{position:sticky;bottom:14px;background:var(--surface);
+    box-shadow:0 14px 36px rgba(0,0,0,.10)}
   .doc-strip{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
   .doc-strip:empty{display:none}
   .doc-chip{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;
@@ -1611,6 +1631,9 @@ async function boot(){
     showAuth(authError || '');
   }
 }
+window.addEventListener('scroll', () =>
+  document.querySelector('header').classList.toggle('shrunk', scrollY > 40),
+  {passive:true});
 boot();
 </script>
 </body>
