@@ -928,7 +928,7 @@ function uploadToast(name, stage, done){
   toast.classList.add('show');
   if(done) setTimeout(() => toast.classList.remove('show'), 3200);
 }
-async function uploadFile(f){
+async function uploadFile(f, retried){
   if(!f) return;
   const started = Date.now();
   const tick = stage => () => uploadToast(f.name,
@@ -954,7 +954,16 @@ async function uploadFile(f){
       stageFn = tick('Scanned pages — reading them, this takes a bit');
       for(;;){
         await new Promise(r => setTimeout(r, 3000));
-        result = await api('/api/job?id=' + result.job);
+        try{ result = await api('/api/job?id=' + result.job); }
+        catch(e){
+          // Server restarted mid-read (deploy): the job is gone, but
+          // the file is still here — just send it again, once.
+          if(!retried && /unknown job/i.test(e.message)){
+            clearInterval(uploadTimer);
+            return uploadFile(f, true);
+          }
+          throw new Error('Reading was interrupted — please upload the file once more.');
+        }
         if(result.status === 'done') break;
         if(result.status === 'error') throw new Error(result.error);
       }
