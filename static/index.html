@@ -466,6 +466,8 @@
     <div class="logo">S</div>
     <div class="wordmark">StudyMate</div>
     <div class="spacer"></div>
+    <button type="button" class="ghost" onclick="$('file').click()"
+            title="Upload notes (PDF, DOCX, photo…)">+ Upload</button>
     <div class="profile" id="profile" hidden>
       <div class="avatar" id="profile-avatar">S</div>
       <div class="who"><b id="profile-name"></b><span id="profile-email"></span></div>
@@ -478,7 +480,6 @@
 <nav class="corner-nav" aria-label="Features">
   <a href="#/home" data-page-link="home">Home</a>
   <a href="#/ask" data-page-link="ask">Ask</a>
-  <a href="#/upload" data-page-link="upload">Upload</a>
   <a href="#/youtube" data-page-link="youtube">YouTube</a>
   <a href="#/remember" data-page-link="remember">Remember</a>
 </nav>
@@ -543,8 +544,8 @@
   <div class="feature-grid">
     <button class="feature" onclick="go('chat')"><div class="num">01</div><h3>Ask anything</h3>
       <p>Ask by typing or voice, in English, Hindi or Hinglish — cited answers from your own material.</p></button>
-    <button class="feature" onclick="location.hash='#/upload'"><div class="num">02</div><h3>Upload notes</h3>
-      <p>PDFs, DOCX, photos of handwritten notes — OCR included. Your private library.</p></button>
+    <button class="feature" onclick="go('chat')"><div class="num">02</div><h3>Voice + languages</h3>
+      <p>Speak your question, edit the transcript, send. Answers in 15 languages, including Hinglish.</p></button>
     <button class="feature" onclick="location.hash='#/youtube'"><div class="num">03</div><h3>YouTube lectures</h3>
       <p>Paste a link and interrogate just that video — summary, questions and citations from its transcript.</p></button>
     <button class="feature" onclick="location.hash='#/remember'"><div class="num">04</div><h3>Remember it</h3>
@@ -860,6 +861,14 @@ fileInput.addEventListener('change', e => {
 ['dragleave','drop'].forEach(ev =>
   drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
 drop.addEventListener('drop', e => uploadFile(e.dataTransfer.files[0]));
+/* Upload belongs everywhere, not in one feature: dropping a file
+   anywhere in the app uploads it to your library. */
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('drop', e => {
+  e.preventDefault();
+  if(currentUser && e.dataTransfer.files[0])
+    uploadFile(e.dataTransfer.files[0]);
+});
 
 function addMsg(text, cls, citations, confidence){
   const div = document.createElement('div');
