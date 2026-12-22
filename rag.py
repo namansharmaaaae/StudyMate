@@ -394,7 +394,7 @@ class StudyAssistant:
     def ask(self, question: str, top_k: int = 8,
             history: list[dict] | None = None, mode: str = "standard",
             lang: str = "original", source_id: str | None = None,
-            on_token=None) -> dict:
+            on_token=None, user_name: str = "") -> dict:
         """Answer a question, optionally scoped to one source document
         (e.g. a single YouTube lecture) and translated into `lang`."""
         import translate as tr
