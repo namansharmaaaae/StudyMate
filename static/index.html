@@ -928,7 +928,7 @@ function uploadToast(name, stage, done){
   toast.classList.add('show');
   if(done) setTimeout(() => toast.classList.remove('show'), 3200);
 }
-async function uploadFile(f, retried){
+async function uploadFile(f, retried, pdfPassword){
   if(!f) return;
   const started = Date.now();
   const tick = stage => () => uploadToast(f.name,
@@ -943,7 +943,7 @@ async function uploadFile(f, retried){
       let bin = '';
       for(let i = 0; i < buf.length; i += 0x8000)
         bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
-      payload = {name:f.name, data_base64:btoa(bin)};
+      payload = {name:f.name, data_base64:btoa(bin), pdf_password: pdfPassword || ''};
     } else {
       payload = {name:f.name, text: await f.text()};
     }
@@ -974,6 +974,11 @@ async function uploadFile(f, retried){
   }catch(err){
     clearInterval(uploadTimer);
     $('upload-toast').classList.remove('show');
+    if(err.message === 'PDF_PASSWORD'){
+      const pw = prompt('This PDF is password-protected. Enter its password to add it to your library:');
+      if(pw) return uploadFile(f, retried, pw);
+      return;
+    }
     alert(err.message);
   }
 }

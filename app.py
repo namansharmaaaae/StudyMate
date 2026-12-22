@@ -132,18 +132,30 @@ def _run_ocr_job(job_id: str, user_id: int, name: str, data: bytes) -> None:
                         "error": str(exc)}
 
 
-def pdf_text_pages(data: bytes) -> list[str] | None:
+def _open_pdf(data: bytes, password: str = ""):
+    from pypdf import PdfReader
+    reader = PdfReader(io.BytesIO(data))
+    if reader.is_encrypted:
+        # Many PDFs are "protected" with an empty password; try that
+        # first, then the password the user typed.
+        if not reader.decrypt("") and not (password and reader.decrypt(password)):
+            raise RuntimeError(
+                "PDF_PASSWORD" if not password else
+                "That password did not open this PDF — try again.")
+    return reader
+
+
+def pdf_text_pages(data: bytes, password: str = "") -> list[str] | None:
     """Text-layer pages, or None if the PDF is scanned (needs OCR)."""
     try:
-        from pypdf import PdfReader
+        reader = _open_pdf(data, password)
     except ImportError:
         return None
-    reader = PdfReader(io.BytesIO(data))
     pages = [(page.extract_text() or "") for page in reader.pages]
     return pages if any(p.strip() for p in pages) else None
 
 
-def extract_pdf_pages(data: bytes) -> list[str]:
+def extract_pdf_pages(data: bytes, password: str = "") -> list[str]:
     try:
         from pypdf import PdfReader
     except ImportError as exc:
@@ -151,7 +163,7 @@ def extract_pdf_pages(data: bytes) -> list[str]:
             "PDF support needs the pypdf package: run `py -m pip install pypdf` on Windows (or `python3 -m pip install pypdf`), "
             "or upload .txt/.md notes instead."
         ) from exc
-    reader = PdfReader(io.BytesIO(data))
+    reader = _open_pdf(data, password)
     pages = [(page.extract_text() or "") for page in reader.pages]
     if not any(page.strip() for page in pages):
         # Scanned PDF with no text layer -> OCR fallback.
@@ -165,7 +177,7 @@ def extract_upload(name: str, body: dict) -> list[str]:
         return [body.get("text", "")]
     data = base64.b64decode(body["data_base64"])
     if lower.endswith(".pdf"):
-        return extract_pdf_pages(data)
+        return extract_pdf_pages(data, body.get("pdf_password", ""))
     if lower.endswith(".docx"):
         return ingest.extract_docx_pages(data)
     if lower.endswith(".pptx"):
@@ -446,7 +458,7 @@ class Handler(BaseHTTPRequestHandler):
             name = body.get("name", "notes.txt")
             if name.lower().endswith(".pdf") and "data_base64" in body:
                 data = base64.b64decode(body["data_base64"])
-                if pdf_text_pages(data) is None:
+                if pdf_text_pages(data, body.get("pdf_password", "")) is None:
                     # Scanned PDF: OCR in the background, poll /api/job.
                     job_id = uuid.uuid4().hex[:12]
                     jobs[job_id] = {"status": "processing",
