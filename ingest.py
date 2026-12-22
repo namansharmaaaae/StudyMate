@@ -87,7 +87,7 @@ def ocr_pdf_pages(data: bytes) -> list[str]:
     page_no = 1
     while True:
         images = convert_from_bytes(
-            data, dpi=150, first_page=page_no,
+            data, dpi=120, first_page=page_no,
             last_page=page_no + workers - 1)
         if not images:
             break

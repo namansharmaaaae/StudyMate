@@ -139,13 +139,42 @@ class VectorIndex:
         cache = getattr(embedder, "_vector_cache", None)
         if cache is None:
             cache = embedder._vector_cache = {}
+            # Warm the cache from Postgres so restarts stay fast.
+            try:
+                import db as dbmod, json as _json
+                if dbmod.database_url():
+                    _db = dbmod.DB("unused.db")
+                    _db.execute("CREATE TABLE IF NOT EXISTS chunk_vectors"
+                                " (hash TEXT PRIMARY KEY, vector JSONB)")
+                    for row in _db.execute(
+                            "SELECT hash, vector FROM chunk_vectors"):
+                        vec = row["vector"]
+                        cache[row["hash"]] = (_json.loads(vec)
+                                              if isinstance(vec, str) else vec)
+                    embedder._vector_db = _db
+            except Exception:
+                pass
         keys = [hashlib.md5(c.text.encode()).hexdigest()
                 for c in self.chunks]
         missing = [c.text for c, k in zip(self.chunks, keys)
                    if k not in cache]
         if missing:
-            for text, vec in zip(missing, embedder.encode(missing)):
+            fresh = embedder.encode(missing)
+            for text, vec in zip(missing, fresh):
                 cache[hashlib.md5(text.encode()).hexdigest()] = vec
+            _db = getattr(embedder, "_vector_db", None)
+            if _db is not None:
+                try:
+                    import json as _json
+                    for text, vec in zip(missing, fresh):
+                        _db.execute(
+                            "INSERT INTO chunk_vectors (hash, vector)"
+                            " VALUES (?, ?::jsonb) ON CONFLICT (hash)"
+                            " DO NOTHING",
+                            (hashlib.md5(text.encode()).hexdigest(),
+                             _json.dumps(vec)))
+                except Exception:
+                    pass
         self._vectors = [cache[k] for k in keys]
         try:
             import faiss

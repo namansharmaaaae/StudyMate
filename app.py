@@ -115,11 +115,11 @@ def workspace_for(user_id: int) -> Workspace:
         return workspace
 
 
-def _run_ocr_job(job_id: str, user_id: int, name: str, data: bytes) -> None:
+def _run_upload_job(job_id: str, user_id: int, name: str, body: dict) -> None:
     try:
-        pages = ingest.ocr_pdf_pages(data)
+        pages = extract_upload(name, body)
         if not any(p.strip() for p in pages):
-            raise RuntimeError("OCR found no readable text in that PDF.")
+            raise RuntimeError("No readable text found in that file.")
         workspace = workspace_for(user_id)
         with workspace.lock:
             doc = workspace.assistant.add_document(name, pages)
@@ -456,20 +456,18 @@ class Handler(BaseHTTPRequestHandler):
         assistant, store = workspace.assistant, workspace.store
         if self.path == "/api/upload":
             name = body.get("name", "notes.txt")
-            if name.lower().endswith(".pdf") and "data_base64" in body:
-                data = base64.b64decode(body["data_base64"])
-                if pdf_text_pages(data, body.get("pdf_password", "")) is None:
-                    # Scanned PDF: OCR in the background, poll /api/job.
-                    job_id = uuid.uuid4().hex[:12]
-                    jobs[job_id] = {"status": "processing",
-                                    "user_id": user["id"], "name": name}
-                    threading.Thread(
-                        target=_run_ocr_job,
-                        args=(job_id, user["id"], name, data),
-                        daemon=True).start()
-                    return self._send_json(
-                        {"job": job_id, "status": "processing",
-                         "name": name, **workspace.stats()}, 202)
+            # Every upload is processed in the background: the file is
+            # accepted instantly and the UI polls until it is ready.
+            job_id = uuid.uuid4().hex[:12]
+            jobs[job_id] = {"status": "processing",
+                            "user_id": user["id"], "name": name}
+            threading.Thread(
+                target=_run_upload_job,
+                args=(job_id, user["id"], name, body),
+                daemon=True).start()
+            return self._send_json(
+                {"job": job_id, "status": "processing",
+                 "name": name, **workspace.stats()}, 202)
             pages = extract_upload(name, body)
             if not any(p.strip() for p in pages):
                 return self._send_json(
@@ -536,6 +534,8 @@ class Handler(BaseHTTPRequestHandler):
         history = body.get("history")
         if history is None:
             history = workspace.store.state["history"]
+        if stream:
+            return self._ask_stream(body, workspace, question, history)
         result = workspace.assistant.ask(
             question, history=history,
             mode=body.get("mode", "standard"),
@@ -547,10 +547,11 @@ class Handler(BaseHTTPRequestHandler):
                 {"role": "assistant", "content": result["answer"]},
             ])[-40:]
         workspace.store.save()
-        if not stream:
-            return self._send_json(result)
-        # Server-sent events: meta first, then the answer in word chunks,
-        # then a done event with citations/confidence.
+        return self._send_json(result)
+
+    def _ask_stream(self, body, workspace, question, history) -> None:
+        # Server-sent events while the answer is being generated:
+        # token events as words arrive, then done with citations.
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-cache")
@@ -561,22 +562,35 @@ class Handler(BaseHTTPRequestHandler):
                 f"event: {event}\ndata: {json.dumps(payload)}\n\n".encode())
             self.wfile.flush()
 
+        streamed = []
+        def on_token(text):
+            streamed.append(text)
+            send("token", {"text": text})
         try:
-            self._stream_events(send, result)
+            result = workspace.assistant.ask(
+                question, history=history,
+                mode=body.get("mode", "standard"),
+                lang=body.get("lang", "original"),
+                source_id=body.get("source_id") or None,
+                on_token=on_token)
+            if not streamed:
+                # Non-streaming path (extractive/translated): still
+                # reveal word by word so it feels alive.
+                words = result["answer"].split(" ")
+                for i in range(0, len(words), 3):
+                    send("token", {"text": " ".join(words[i:i + 3]) + " "})
+                    time.sleep(0.015)
+            workspace.store.state["history"] = (
+                workspace.store.state["history"] + [
+                    {"role": "user", "content": question},
+                    {"role": "assistant", "content": result["answer"]},
+                ])[-40:]
+            workspace.store.save()
+            send("done", {"citations": result["citations"],
+                          "confidence": result.get("confidence"),
+                          "answer": result["answer"]})
         except (BrokenPipeError, ConnectionResetError):
             pass  # client went away mid-stream
-
-    def _stream_events(self, send, result) -> None:
-        send("meta", {"mode": result["mode"],
-                      "confidence": result.get("confidence"),
-                      "rewritten_query": result.get("rewritten_query")})
-        words = result["answer"].split(" ")
-        for i in range(0, len(words), 4):
-            send("token", {"text": " ".join(words[i:i + 4]) + " "})
-            time.sleep(0.02)
-        send("done", {"citations": result["citations"],
-                      "confidence": result.get("confidence"),
-                      "answer": result["answer"]})
 
 
 def create_server(port: int) -> ThreadingHTTPServer:

@@ -80,6 +80,9 @@
     font-size:13px;font-weight:550;max-width:100%}
   .doc-chip .dot{width:7px;height:7px;border-radius:50%;background:#1a9e54;flex:none}
   .doc-chip span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chip-x{border:0;background:transparent;color:var(--faint);cursor:pointer;
+    font-size:15px;line-height:1;padding:0 2px}
+  .chip-x:hover{color:var(--bad)}
   .upload-toast{position:fixed;left:50%;bottom:84px;transform:translate(-50%,16px);
     z-index:40;width:min(380px,calc(100vw - 32px));background:var(--surface);
     border:1px solid var(--border);border-radius:16px;padding:16px 18px;
@@ -869,7 +872,7 @@ function renderDocs(stats){
     : '';
   renderProgress(stats.progress);
   $('doc-strip').innerHTML = stats.documents.map(d =>
-    `<span class="doc-chip" title="${esc(d.name)}"><i class="dot"></i><span>${esc(d.name)}</span></span>`).join('');
+    `<span class="doc-chip" title="${esc(d.name)}"><i class="dot"></i><span>${esc(d.name)}</span><button class="chip-x" title="Remove" onclick="removeDoc('${d.id}')">×</button></span>`).join('');
 
   // "Ask from" picker: all sources, or one document / YouTube lecture.
   const picker = $('source-picker');

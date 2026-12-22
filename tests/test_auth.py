@@ -163,7 +163,13 @@ class TestAuthAndIsolation(unittest.TestCase):
         status, data, _ = alice.request(
             "POST", "/api/upload",
             {"name": "biology.txt", "text": NOTES_A})
-        self.assertEqual(status, 200)
+        self.assertEqual(status, 202)  # background processing
+        for _ in range(50):
+            status, data, _ = alice.request(
+                "GET", f"/api/job?id={data['job']}")
+            if data.get("status") == "done":
+                break
+            import time; time.sleep(0.1)
         self.assertEqual(len(data["documents"]), 1)
         alice_doc_id = data["documents"][0]["id"]
 

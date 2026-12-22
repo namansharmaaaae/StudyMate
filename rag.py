@@ -343,7 +343,7 @@ class StudyAssistant:
         return score
 
     def _intent_answer(self, question: str, lang: str,
-                       source_id: str | None, mode: str) -> dict | None:
+                       source_id: str | None, mode: str, on_token=None) -> dict | None:
         import translate as tr
 
         docs = [d for d in self.documents.values()
@@ -366,7 +366,7 @@ class StudyAssistant:
             sample = chunks[::step][:14]
             hits = [(c, 0.0, {}) for c in sample]
             try:
-                answer = self._llm_answer(question, hits, mode=mode)
+                answer = self._llm_answer(question, hits, mode=mode, on_token=on_token)
             except Exception:
                 summary = self.summary(lang="original", source_id=source_id)
                 if not summary["points"]:
@@ -390,7 +390,8 @@ class StudyAssistant:
 
     def ask(self, question: str, top_k: int = 4,
             history: list[dict] | None = None, mode: str = "standard",
-            lang: str = "original", source_id: str | None = None) -> dict:
+            lang: str = "original", source_id: str | None = None,
+            on_token=None) -> dict:
         """Answer a question, optionally scoped to one source document
         (e.g. a single YouTube lecture) and translated into `lang`."""
         import translate as tr
@@ -401,7 +402,8 @@ class StudyAssistant:
                     "citations": [], "mode": "empty", "confidence": None,
                     "answer_mode": mode}
         intent = self._intent_answer(question, lang=lang,
-                                     source_id=source_id, mode=mode)
+                                     source_id=source_id, mode=mode,
+                                     on_token=on_token)
         if intent is not None:
             return intent
         search_query = self.rewrite_query(question, history)
@@ -502,7 +504,7 @@ class StudyAssistant:
         if any(os.environ.get(k) for k in ("OPENAI_API_KEY","GEMINI_API_KEY","GROQ_API_KEY","XAI_API_KEY")):
             try:
                 answer = self._llm_answer(question, hits, history=history,
-                                          mode=mode)
+                                          mode=mode, on_token=on_token)
                 answer_mode = "llm"
             except Exception:
                 answer = None  # fall back to extractive answering
@@ -595,7 +597,7 @@ class StudyAssistant:
         "oneliner": "Answer in exactly one sentence.",
     }
 
-    def _llm_answer(self, question: str, hits, history=None, mode: str = "standard") -> str:
+    def _llm_answer(self, question: str, hits, history=None, mode: str = "standard", on_token=None) -> str:
         context = "\n\n".join(f"[{c.citation}]\n{c.text}" for c, _, _d in hits)
         messages = [
             {"role": "system",
@@ -651,6 +653,7 @@ class StudyAssistant:
                      or os.environ.get("OPENAI_MODEL", default_model),
             "messages": messages,
             "temperature": 0.2,
+            "stream": bool(on_token),
         }
         req = urllib.request.Request(
             url,
@@ -658,6 +661,27 @@ class StudyAssistant:
             headers={"Content-Type": "application/json",
                      "Authorization": f"Bearer {os.environ[key_name]}"},
         )
+        if on_token:
+            # True token streaming: words reach the screen as the
+            # model produces them, not after the whole answer.
+            parts = []
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                for raw in resp:
+                    line = raw.decode("utf-8", "ignore").strip()
+                    if not line.startswith("data:"):
+                        continue
+                    data_str = line[5:].strip()
+                    if data_str == "[DONE]":
+                        break
+                    try:
+                        delta = json.loads(data_str)["choices"][0] \
+                            .get("delta", {}).get("content") or ""
+                    except Exception:
+                        continue
+                    if delta:
+                        parts.append(delta)
+                        on_token(delta)
+            return "".join(parts).strip()
         with urllib.request.urlopen(req, timeout=30) as resp:
             data = json.loads(resp.read())
         return data["choices"][0]["message"]["content"].strip()
