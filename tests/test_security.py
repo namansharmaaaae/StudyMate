@@ -1,0 +1,33 @@
+import sys, unittest
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).parent.parent))
+import app as appmod
+from auth import AuthDB
+import tempfile
+
+class TestSecurity(unittest.TestCase):
+    def test_rate_limit(self):
+        appmod._rate.clear()
+        for _ in range(3):
+            self.assertFalse(appmod._rate_limited("forgot:x@y.z", 3))
+        self.assertTrue(appmod._rate_limited("forgot:x@y.z", 3))
+
+    def test_reset_deletes_sessions(self):
+        with tempfile.TemporaryDirectory() as d:
+            db = AuthDB(Path(d))
+            user = db.register("a@b.c", "password123", "A")
+            token = db.create_session(user["id"])
+            self.assertIsNotNone(db.user_for_token(token))
+            code = db.create_otp("a@b.c")
+            self.assertTrue(db.reset_with_otp("a@b.c", code, "newpassword123"))
+            self.assertIsNone(db.user_for_token(token))
+
+    def test_otp_is_six_digits(self):
+        with tempfile.TemporaryDirectory() as d:
+            db = AuthDB(Path(d))
+            db.register("a@b.c", "password123", "A")
+            code = db.create_otp("a@b.c")
+            self.assertRegex(code, r"^\d{6}$")
+
+if __name__ == "__main__":
+    unittest.main()

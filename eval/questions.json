@@ -1,0 +1,8 @@
+[
+  {"question": "Why does RAG reduce hallucinations?", "expected": "hallucinations"},
+  {"question": "What is chunking and why does overlap matter?", "expected": "Chunking"},
+  {"question": "How is cosine similarity used with embeddings?", "expected": "Cosine similarity"},
+  {"question": "When is TF-IDF better than dense retrieval?", "expected": "TF-IDF"},
+  {"question": "What is faithfulness in RAG evaluation?", "expected": "faithfulness"},
+  {"question": "What is the lost in the middle problem?", "expected": "lost in the middle"}
+]

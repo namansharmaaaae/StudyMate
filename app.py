@@ -312,6 +312,26 @@ def extract_upload(name: str, body: dict) -> list[str]:
     return [data.decode("utf-8", "ignore")]
 
 
+class _TooLarge(Exception):
+    pass
+
+
+_rate: dict[str, list[float]] = {}
+_rate_lock = threading.Lock()
+
+
+def _rate_limited(key: str, limit: int, window: float = 600) -> bool:
+    now = time.time()
+    with _rate_lock:
+        hits = [t for t in _rate.get(key, []) if now - t < window]
+        if len(hits) >= limit:
+            _rate[key] = hits
+            return True
+        hits.append(now)
+        _rate[key] = hits
+        return False
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):  # keep the console clean
         pass
@@ -348,6 +368,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _read_json(self) -> dict:
         length = int(self.headers.get("Content-Length", 0))
+        if length > 15 * 1024 * 1024:
+            raise _TooLarge()
         return json.loads(self.rfile.read(length) or b"{}")
 
     # -- auth helpers ----------------------------------------------------------
@@ -410,10 +432,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(html)
             elif path == "/auth/config":
-                import rag as ragmod
-                self._send_json({"google_enabled": auth.google_enabled(),
-                                 "llm_error": ragmod.LAST_LLM_ERROR,
-                                 "llm_keys": [k for k in ("GROQ_API_KEY","GEMINI_API_KEY","OPENAI_API_KEY","XAI_API_KEY") if os.environ.get(k)]})
+                self._send_json({"google_enabled": auth.google_enabled()})
             elif path == "/auth/me":
                 user = self._current_user()
                 self._send_json({"user": user,
@@ -431,6 +450,8 @@ class Handler(BaseHTTPRequestHandler):
                         self._api_get(path, query, user, workspace)
             else:
                 self._send_json({"error": "not found"}, 404)
+        except _TooLarge:
+            self._send_json({"error": "Request too large."}, 413)
         except auth.AuthError as exc:
             self._send_json({"error": str(exc)}, exc.status)
         except Exception as exc:
@@ -560,19 +581,24 @@ class Handler(BaseHTTPRequestHandler):
                                             body.get("password", ""))
                 return self._login_response(user)
             if self.path == "/auth/forgot":
-                code = auth_db.create_otp(body.get("email", ""))
-                sent = False
+                email = (body.get("email", "") or "").strip().lower()
+                if _rate_limited(f"forgot:{email}", 3):
+                    return self._send_json(
+                        {"error": "Too many requests. Try again later."}, 429)
+                code = auth_db.create_otp(email)
                 if code and os.environ.get("BREVO_API_KEY"):
-                    sent = _send_otp_email(body.get("email", ""), code)
+                    threading.Thread(
+                        target=_send_otp_email, args=(email, code),
+                        daemon=True).start()
                 return self._send_json({
-                    "ok": True, "email_sent": sent,
-                    "smtp_error": globals().get("LAST_SMTP_ERROR"),
-                    "message": ("If that email has an account, a "
-                                "6-digit code is on its way." if sent else
-                                "Password reset by email is not set up "
-                                "yet — sign in with Google, or ask the "
-                                "admin to enable email.")})
+                    "ok": True,
+                    "message": "If that email has an account, a "
+                               "6-digit code is on its way."})
             if self.path == "/auth/reset":
+                email = (body.get("email", "") or "").strip().lower()
+                if _rate_limited(f"reset:{email}", 5):
+                    return self._send_json(
+                        {"error": "Too many attempts. Try again later."}, 429)
                 ok = auth_db.reset_with_otp(body.get("email", ""),
                                             body.get("code", ""),
                                             body.get("password", ""))
@@ -595,6 +621,8 @@ class Handler(BaseHTTPRequestHandler):
                 with workspace.lock:
                     return self._api_post(body, user, workspace)
             self._send_json({"error": "not found"}, 404)
+        except _TooLarge:
+            self._send_json({"error": "Request too large."}, 413)
         except auth.AuthError as exc:
             self._send_json({"error": str(exc)}, exc.status)
         except RuntimeError as exc:
@@ -619,14 +647,6 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_json(
                 {"job": job_id, "status": "processing",
                  "name": name, **workspace.stats()}, 202)
-            pages = extract_upload(name, body)
-            if not any(p.strip() for p in pages):
-                return self._send_json(
-                    {"error": "No readable text found in that file."}, 400)
-            doc = assistant.add_document(name, pages)
-            workspace.persist_library()
-            self._send_json({"added": doc.name, "pages": len(doc.pages),
-                             "chunks": len(doc.chunks), **workspace.stats()})
         elif self.path == "/api/sample":
             text = (ROOT / "data" / "sample_notes.md").read_text(encoding="utf-8")
             pages = [p.strip() for p in text.split("<!-- page -->") if p.strip()]

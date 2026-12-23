@@ -26,9 +26,10 @@ commands from inside the extracted `ai-study-assistant` folder.
 
 The app opens on a **login page**: create an account with email + password
 (or Google, when configured — see below), and you get your own private
-workspace. Your library, chat history, flashcards and progress are stored
-per account under `studymate_data/users/<user_id>/` and are never visible
-to other users; every `/api/*` endpoint requires a session cookie.
+workspace. **Uploaded documents are kept in memory only and expire after
+20 minutes** — they are not saved. Chats, flashcards and progress are
+saved per account and never visible to other users; every `/api/*`
+endpoint requires a session cookie.
 
 Tap **“Try sample notes”** for an instant demo, or upload your own
 `.txt` / `.md` notes. For PDF uploads, install the one optional dependency:
@@ -112,7 +113,6 @@ the two instead of creating a duplicate workspace.
 
 > **Storage note:** on Render's free tier the disk is ephemeral — accounts
 > and libraries reset whenever the service restarts or redeploys. For a
-> real launch, add a Render persistent disk (paid) mounted at the data
 > directory, or move accounts/state to Postgres (e.g. Supabase/Neon).
 
 ## How it works
@@ -134,7 +134,7 @@ the two instead of creating a duplicate workspace.
 | `rerank.py` | Cross-encoder re-ranking (sentence-transformers / fastembed / lexical cross-feature fallback) |
 | `study.py` | SM-2 spaced repetition, weak-topic tracking, mock-test scoring, Anki/Markdown exports |
 | `ingest.py` | DOCX/PPTX extraction (stdlib), OCR for scans/photos, YouTube lecture transcripts |
-| `store.py` | Persistent library + history + progress (JSON, atomic writes) |
+| `store.py` | Saved chats + history + progress (JSON, atomic writes) |
 | `app.py` | Web server + JSON/SSE API (Python standard library only) |
 | `static/index.html` | Minimal single-page UI: Ask / Summary / Flashcards / Quiz / Mock test |
 | `data/sample_notes.md` | Sample lecture notes on RAG itself, split into 3 pages |
@@ -160,7 +160,8 @@ the two instead of creating a duplicate workspace.
   (browser speech recognition, Indian English; Chrome/Edge), and toggle
   "Read aloud" to hear answers spoken back (speech synthesis). No API keys;
   recognition runs through the browser.
-- **Persistent library** — documents, history, flashcard schedule and quiz
+- **Saved chats** — chat history, flashcard schedule and quiz (uploaded
+  documents expire after 20 minutes and are not saved)
   progress survive restarts (`studymate_data/state.json`).
 - **Summary** — extractive key points + key terms, exportable as Markdown.
 - **Flashcards with spaced repetition** — SM-2 scheduling (Again/Hard/Good/

@@ -219,8 +219,7 @@ class AuthDB:
             "SELECT id FROM users WHERE email = ?", (email,))
         if not rows:
             return None
-        import random
-        code = f"{random.randint(0, 999999):06d}"
+        code = f"{secrets.randbelow(1000000):06d}"
         self.db.execute(
             "CREATE TABLE IF NOT EXISTS password_resets ("
             "token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL,"
@@ -266,6 +265,9 @@ class AuthDB:
         self.db.execute(
             "DELETE FROM password_resets WHERE token_hash = ?",
             (_token_hash(token),))
+        self.db.execute(
+            "DELETE FROM sessions WHERE user_id = ?",
+            (rows[0]["user_id"],))
         return True
 
     def delete_session(self, token: str | None) -> None:
