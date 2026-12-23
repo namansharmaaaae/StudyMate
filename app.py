@@ -585,8 +585,13 @@ class Handler(BaseHTTPRequestHandler):
                 if _rate_limited(f"forgot:{email}", 3):
                     return self._send_json(
                         {"error": "Too many requests. Try again later."}, 429)
+                if not os.environ.get("BREVO_API_KEY"):
+                    return self._send_json({
+                        "ok": False,
+                        "message": "Password reset by email is not "
+                                   "set up yet."})
                 code = auth_db.create_otp(email)
-                if code and os.environ.get("BREVO_API_KEY"):
+                if code:
                     threading.Thread(
                         target=_send_otp_email, args=(email, code),
                         daemon=True).start()

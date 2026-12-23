@@ -113,7 +113,8 @@ the two instead of creating a duplicate workspace.
 
 > **Storage note:** on Render's free tier the disk is ephemeral — accounts
 > and libraries reset whenever the service restarts or redeploys. For a
-> directory, or move accounts/state to Postgres (e.g. Supabase/Neon).
+> real launch, add a Render persistent disk (paid) mounted at the data
+> directory, or move accounts/state to Postgres.
 
 ## How it works
 

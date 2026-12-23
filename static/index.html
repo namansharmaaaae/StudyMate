@@ -1783,7 +1783,7 @@ async function forgotPassword(){
   showAuthError('');
   try{
     const data = await api('/auth/forgot', {email});
-    showAuthError(data.message, data.email_sent);
+    showAuthError(data.message, data.ok);
     $('otp-block').hidden = false;
     $('auth-otp').focus();
   }catch(err){
