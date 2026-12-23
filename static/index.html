@@ -1159,7 +1159,9 @@ function formatAnswer(text){
     const flushL = () => { if(items.length){ html += '<ul>' + items.join('') + '</ul>'; items = []; } };
     block.split('\n').forEach(line => {
       const m = line.match(/^\s*(?:[-*•]|\d+\.)\s+(.*)/);
-      if(m){ flushP(); items.push('<li>' + safe(m[1]) + '</li>'); }
+      const h = line.match(/^#{1,6}\s+(.*)/);
+      if(h){ flushP(); flushL(); html += '<p><strong>' + safe(h[1]) + '</strong></p>'; }
+      else if(m){ flushP(); items.push('<li>' + safe(m[1]) + '</li>'); }
       else if(line.trim()){ flushL(); para.push(safe(line.replace(/^#+\s*/,''))); }
     });
     flushP(); flushL();
@@ -1250,8 +1252,10 @@ async function ask(e){
   btn.disabled = true;
   const pending = addMsg('', 'bot');
   pending.classList.add('thinking');
-  const textNode = document.createTextNode('');
+  const textNode = document.createElement('div');
+  textNode.className = 'answer-body';
   pending.append(textNode);
+  let shownText = '';
   try{
     const response = await fetch('/api/ask/stream', {
       method:'POST', headers:{'Content-Type':'application/json'},
@@ -1274,7 +1278,8 @@ async function ask(e){
       revealStep.tick = (revealStep.tick || 0) + 1;
       if(revealStep.tick % 2) { requestAnimationFrame(revealStep); return; }
       const n = revealQueue.length > 600 ? 2 : 1;
-      textNode.textContent += revealQueue.slice(0, n);
+      shownText += revealQueue.slice(0, n);
+      textNode.innerHTML = formatAnswer(shownText);
       revealQueue = revealQueue.slice(n);
       // Follow the text only if the user is already near the bottom,
       // and at most ~8x/sec: scrollIntoView every frame forces layout
@@ -1308,7 +1313,7 @@ async function ask(e){
     }
     while(revealQueue) await new Promise(r => setTimeout(r, 30));
     pending.remove();
-    const answer = final ? final.answer : textNode.textContent;
+    const answer = final ? final.answer : shownText;
     addMsg(answer, 'bot',
            final ? final.citations : [], final ? final.confidence : null,
            final ? final.image : null);
