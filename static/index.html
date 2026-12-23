@@ -631,6 +631,27 @@
   @media(max-width:640px){
     body[data-page="ask"] .modes{display:grid;grid-template-columns:1fr 1fr}
   }
+
+  .toolbar{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+  .toolbar .drawer-btn,.toolbar .theme-btn{position:static;flex:none;box-shadow:none;color:var(--text)}
+  .toolbar .modes{margin-right:auto}
+  .opt-btn{height:44px;padding:0 16px;border-radius:14px;border:1px solid var(--border);
+    background:var(--surface);color:var(--text);font-weight:600;cursor:pointer}
+  .opt-btn[aria-expanded="true"]{border-color:var(--brand)}
+  #tab-chat .pickers{display:none}
+  #tab-chat.show-opts .pickers{display:flex;flex-wrap:wrap;align-items:center;gap:14px;
+    padding:14px;margin-bottom:18px;border:1px solid var(--border);border-radius:16px;background:var(--surface)}
+  #tab-chat .doc-strip{margin-bottom:14px}
+  @media(max-width:640px){
+    .toolbar{flex-wrap:wrap}
+    .toolbar .opt-btn{margin-left:auto}
+    body[data-page="ask"] .toolbar .modes{order:9;width:100%;margin:0}
+  }
+
+  @media(max-width:640px){
+    #tab-chat .modes .glider{display:none}
+    #tab-chat .modes button.active{background:var(--surface);border-radius:8px}
+  }
 </style>
 </head>
 <body class="auth-page">
@@ -808,29 +829,22 @@
     </nav>
 
     <div id="tab-chat" class="tabpane">
-      <div class="chat-tools">
-      <button class="drawer-btn" onclick="toggleChats()" title="Chats">☰</button>
-      <button class="theme-btn" id="theme-btn" onclick="toggleTheme()" title="Day / night">🌙</button>
-      </div>
       <aside class="drawer" id="drawer">
         <button class="drawer-new" onclick="newChat()">+ New chat</button>
         <div class="chat-list" id="chat-list"></div>
       </aside>
-      <div class="doc-strip" id="doc-strip" aria-label="Your uploaded notes"></div>
-      <div class="row between" style="margin-bottom:14px">
+      <div class="toolbar">
+      <button class="drawer-btn" onclick="toggleChats()" title="Chats">☰</button>
         <div class="modes" id="modes">
           <button type="button" data-mode="standard" class="active">Standard</button>
           <button type="button" data-mode="eli5">Simple</button>
           <button type="button" data-mode="exam">Exam answer</button>
           <button type="button" data-mode="oneliner">One-liner</button>
         </div>
-        <span>
-          <button type="button" class="quiet voice-toggle" id="speak-toggle"
-                  aria-pressed="false" onclick="toggleSpeak(this)"
-                  title="Read answers aloud">Read aloud</button>
-          <button type="button" class="quiet hold" id="clear-btn" title="Press and hold to clear">Hold to clear chat</button>
-        </span>
+        <button type="button" class="opt-btn" aria-expanded="false" onclick="this.setAttribute('aria-expanded', document.getElementById('tab-chat').classList.toggle('show-opts'))">Options</button>
+      <button class="theme-btn" id="theme-btn" onclick="toggleTheme()" title="Day / night">🌙</button>
       </div>
+      <div class="doc-strip" id="doc-strip" aria-label="Your uploaded notes"></div>
       <div class="pickers">
         <label>Ask from
           <select id="source-picker" onchange="sourceChanged()">
@@ -858,6 +872,12 @@
           </select>
         </label>
         <span id="scope-note"></span>
+        <span>
+          <button type="button" class="quiet voice-toggle" id="speak-toggle"
+                  aria-pressed="false" onclick="toggleSpeak(this)"
+                  title="Read answers aloud">Read aloud</button>
+          <button type="button" class="quiet hold" id="clear-btn" title="Press and hold to clear">Hold to clear chat</button>
+        </span>
       </div>
       <div id="chat">
       </div>
