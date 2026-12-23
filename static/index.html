@@ -1199,7 +1199,8 @@ window.addEventListener('drop', e => {
 function formatAnswer(text){
   const safe = t => String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;')
     .replace(/>/g,'&gt;')
-    .replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>');
+    .replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>')
+    .replace(/\*\*([^*]*)$/,'<strong>$1</strong>');
   return String(text).split(/\n\s*\n/).map(block => {
     let html = '', items = [], para = [];
     const flushP = () => { if(para.length){ html += '<p>' + para.join('<br>') + '</p>'; para = []; } };
