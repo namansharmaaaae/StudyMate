@@ -589,13 +589,55 @@
   @media (prefers-reduced-motion: reduce){
     *,*::before,*::after{animation-duration:.01ms !important; transition-duration:.01ms !important}
   }
+
+  /* ---------- design polish ---------- */
+  .logo{width:36px;height:36px;border-radius:11px;color:#fff8ec;
+    background:linear-gradient(135deg,var(--brand-2),var(--brand));
+    box-shadow:0 6px 16px rgba(228,87,46,.28)}
+  .auth-side .logo{width:52px;height:52px}
+  .wordmark{font-size:19px;font-weight:750}
+  .chat-tools{display:flex;justify-content:space-between;margin-bottom:12px}
+  .chat-tools .drawer-btn,.chat-tools .theme-btn{position:static;box-shadow:none}
+  body[data-page="ask"] .composer input{font-size:16px}
+  .msg{font-size:16px;line-height:1.65}
+  .thinking::before{content:"Thinking"}
+  .corner-nav a{font-size:14px}
+  @media(max-width:640px){
+    .bar{padding:10px 14px;gap:8px}
+    .bar button{white-space:nowrap}
+    body[data-page="ask"] main{padding:14px 14px 170px}
+    body[data-page="ask"] .modes{display:flex;width:100%;overflow-x:auto;scrollbar-width:none}
+    body[data-page="ask"] .modes button{flex:1 0 auto;white-space:nowrap;padding:10px 14px}
+    .corner-nav{left:10px;right:10px;justify-content:space-around;
+      bottom:calc(8px + env(safe-area-inset-bottom,0px))}
+    .corner-nav a{padding:10px 12px;font-size:14px}
+    body[data-page="ask"] .composer{width:calc(100% - 20px);
+      bottom:calc(72px + env(safe-area-inset-bottom,0px))}
+  }
+
+  .msg.bot .answer-body{white-space:normal}
+  .chat-tools .drawer-btn,.chat-tools .theme-btn{color:var(--text)}
+  h1{line-height:1.12;padding-bottom:.08em}
+  @media(max-width:640px){
+    body.auth-page .auth-side{padding:24px 24px 4px}
+    body.auth-page .auth-side .logo{margin-bottom:14px}
+    body.auth-page .auth-side p,body.auth-page .auth-points{display:none}
+  }
+
+  body.auth-page .auth-main button[type="submit"],body.auth-page #auth-submit{
+    background:linear-gradient(135deg,var(--brand),var(--brand-2));color:#fff8ec;border:0;font-weight:700}
+  body.auth-page #auth-forgot,body.auth-page .auth-card label{color:#c9bda6}
+
+  @media(max-width:640px){
+    body[data-page="ask"] .modes{display:grid;grid-template-columns:1fr 1fr}
+  }
 </style>
 </head>
 <body class="auth-page">
 
 <header>
   <div class="bar">
-    <div class="logo">S</div>
+    <div class="logo"><svg viewBox="0 0 24 24" width="62%" height="62%" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8c-2-1.6-5-2-9-1.5V19c4-.5 7 0 9 1.5 2-1.5 5-2 9-1.5V6.5C17 6 14 6.4 12 8zM12 8v12.5"/><path d="M12 2v2.5"/></svg></div>
     <div class="wordmark">StudyMate</div>
     <div class="spacer"></div>
     <button type="button" class="ghost" onclick="$('file').click()"
@@ -626,7 +668,7 @@
 <section id="view-auth" class="view" hidden>
   <div class="auth-wrap">
     <div class="auth-side">
-      <div class="logo">S</div>
+      <div class="logo"><svg viewBox="0 0 24 24" width="62%" height="62%" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8c-2-1.6-5-2-9-1.5V19c4-.5 7 0 9 1.5 2-1.5 5-2 9-1.5V6.5C17 6 14 6.4 12 8zM12 8v12.5"/><path d="M12 2v2.5"/></svg></div>
       <h2>Ask anything. <em>Learn everything.</em></h2>
       <p>Upload your notes or a lecture, ask anything, and get answers
          from your notes or anywhere — with pictures.</p>
@@ -766,10 +808,10 @@
     </nav>
 
     <div id="tab-chat" class="tabpane">
-      <div id="chat">
-      </div>
+      <div class="chat-tools">
       <button class="drawer-btn" onclick="toggleChats()" title="Chats">☰</button>
       <button class="theme-btn" id="theme-btn" onclick="toggleTheme()" title="Day / night">🌙</button>
+      </div>
       <aside class="drawer" id="drawer">
         <button class="drawer-new" onclick="newChat()">+ New chat</button>
         <div class="chat-list" id="chat-list"></div>
@@ -816,6 +858,8 @@
           </select>
         </label>
         <span id="scope-note"></span>
+      </div>
+      <div id="chat">
       </div>
       <form class="composer" onsubmit="ask(event)">
         <button type="button" class="mic" onclick="$('file').click()"
@@ -1103,6 +1147,25 @@ window.addEventListener('drop', e => {
   if(currentUser && e.dataTransfer.files[0])
     uploadFile(e.dataTransfer.files[0]);
 });
+
+/* Escape first, then add the small bit of markdown answers use. */
+function formatAnswer(text){
+  const safe = t => String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;')
+    .replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>');
+  return String(text).split(/\n\s*\n/).map(block => {
+    let html = '', items = [], para = [];
+    const flushP = () => { if(para.length){ html += '<p>' + para.join('<br>') + '</p>'; para = []; } };
+    const flushL = () => { if(items.length){ html += '<ul>' + items.join('') + '</ul>'; items = []; } };
+    block.split('\n').forEach(line => {
+      const m = line.match(/^\s*(?:[-*•]|\d+\.)\s+(.*)/);
+      if(m){ flushP(); items.push('<li>' + safe(m[1]) + '</li>'); }
+      else if(line.trim()){ flushL(); para.push(safe(line.replace(/^#+\s*/,''))); }
+    });
+    flushP(); flushL();
+    return html;
+  }).join('');
+}
 
 function addMsg(text, cls, citations, confidence, image){
   const div = document.createElement('div');
@@ -1704,7 +1767,7 @@ function toggleMenu(e){
 }
 document.addEventListener('click', e => {
   if(!e.target.closest('.menu-wrap'))
-    $('export-menu').classList.remove('open');
+    $('export-menu')?.classList.remove('open');
 });
 
 /* 9: velocity tilt on the flashcard */
