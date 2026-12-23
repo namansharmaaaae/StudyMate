@@ -600,7 +600,8 @@
   .chat-tools .drawer-btn,.chat-tools .theme-btn{position:static;box-shadow:none}
   body[data-page="ask"] .composer input{font-size:16px}
   .msg{font-size:16px;line-height:1.65}
-  .thinking::before{content:"Thinking"}
+  .thinking::before{content:"💬 Thinking"}
+  .think-timer{color:var(--muted);font-size:14px;margin-top:6px}
   .corner-nav a{font-size:14px}
   @media(max-width:640px){
     .bar{padding:10px 14px;gap:8px}
@@ -1272,6 +1273,15 @@ async function ask(e){
   btn.disabled = true;
   const pending = addMsg('', 'bot');
   pending.classList.add('thinking');
+  const thinkStart = Date.now();
+  const thinkTimer = document.createElement('div');
+  thinkTimer.className = 'think-timer';
+  thinkTimer.textContent = '⠿ 0s';
+  pending.append(thinkTimer);
+  const thinkTick = setInterval(() => {
+    thinkTimer.textContent =
+      '⠿ ' + Math.round((Date.now() - thinkStart) / 1000) + 's';
+  }, 500);
   const textNode = document.createElement('div');
   textNode.className = 'answer-body';
   pending.append(textNode);
@@ -1325,6 +1335,7 @@ async function ask(e){
         const data = JSON.parse((block.match(/^data: (.*)$/m) || [])[1] || '{}');
         if(event === 'token'){
           pending.classList.remove('thinking');
+          clearInterval(thinkTick); thinkTimer.remove();
           revealQueue += data.text;
           if(!revealing){ revealing = true; requestAnimationFrame(revealStep); }
         }
