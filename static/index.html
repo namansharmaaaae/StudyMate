@@ -102,7 +102,26 @@
   .answer-body p{margin:0 0 12px;line-height:1.65}
   .answer-body ul{margin:0 0 12px;padding-left:20px;line-height:1.65}
   .answer-body li{margin-bottom:6px}
-  .theme-btn.top{position:static;width:42px;height:42px;flex:none}
+  .theme-btn.top{position:static;width:42px;height:42px;flex:none;
+    transition:transform .4s var(--ease),background .3s}
+  .theme-btn.top:hover{transform:rotate(20deg) scale(1.08)}
+  .theme-btn.top:active{transform:scale(.92)}
+  body{transition:background .45s var(--ease),color .45s var(--ease)}
+  header,.panel,.msg,.composer,.drawer,.auth-card{
+    transition:background .45s var(--ease),border-color .45s var(--ease),
+      color .45s var(--ease)}
+  .msg{animation:msgIn .45s var(--ease) both}
+  @keyframes msgIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  .feature-card,.modes button,.quiet,.ghost,.opt-btn{
+    transition:transform .25s var(--ease),background .25s,box-shadow .25s}
+  .feature-card:hover{transform:translateY(-4px)}
+  .modes button:hover,.quiet:hover,.ghost:hover{transform:translateY(-1px)}
+  .modes button:active,.quiet:active,.ghost:active{transform:scale(.96)}
+  .think-timer{animation:pulse 1.2s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:.55}50%{opacity:1}}
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{animation-duration:.01ms!important;
+      transition-duration:.01ms!important}}
   .theme-btn{position:fixed;right:18px;top:150px;z-index:45;width:44px;height:44px;
     border-radius:14px;border:1px solid var(--border);background:var(--surface);
     font-size:18px;cursor:pointer;box-shadow:0 8px 24px rgba(28,25,19,.10)}
@@ -1042,7 +1061,10 @@ function toggleTheme(){
   const dark = document.documentElement.dataset.theme === 'dark';
   document.documentElement.dataset.theme = dark ? 'light' : 'dark';
   localStorage.setItem('studymate-theme', dark ? 'light' : 'dark');
-  $('theme-btn').textContent = dark ? '🌙' : '☀️';
+  const b = $('theme-btn');
+  b.style.transform = 'rotate(360deg) scale(1.15)';
+  setTimeout(() => { b.textContent = dark ? '🌙' : '☀️';
+    b.style.transform = ''; }, 220);
 }
 (function(){
   const saved = localStorage.getItem('studymate-theme') ||
