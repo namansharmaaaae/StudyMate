@@ -16,8 +16,7 @@
     --shadow:0 1px 2px rgba(0,0,0,.04), 0 8px 24px -12px rgba(0,0,0,.08);
     --ease:cubic-bezier(.22,.61,.36,1);
   }
-  @media (prefers-color-scheme: dark){
-    :root{
+  html[data-theme="dark"]{
       --bg:#14110d; --surface:#1d1913; --surface-2:#282219;
       --text:#f6efe3; --muted:#b3a893; --faint:#7d7362;
       --border:#332b1f; --border-strong:#463b2a;
@@ -26,7 +25,6 @@
       --ok:#4ade80; --ok-bg:rgba(74,222,128,.08);
       --bad:#f87171; --bad-bg:rgba(248,113,113,.08);
       --shadow:none;
-    }
   }
   *{box-sizing:border-box}
   html{scroll-behavior:smooth}
@@ -104,6 +102,9 @@
   .answer-body p{margin:0 0 12px;line-height:1.65}
   .answer-body ul{margin:0 0 12px;padding-left:20px;line-height:1.65}
   .answer-body li{margin-bottom:6px}
+  .theme-btn{position:fixed;right:18px;top:84px;z-index:45;width:44px;height:44px;
+    border-radius:14px;border:1px solid var(--border);background:var(--surface);
+    font-size:18px;cursor:pointer;box-shadow:0 8px 24px rgba(28,25,19,.10)}
   .drawer-btn{position:fixed;left:18px;top:84px;z-index:45;width:44px;height:44px;
     border-radius:14px;border:1px solid var(--border);background:var(--surface);
     font-size:19px;cursor:pointer;box-shadow:0 8px 24px rgba(28,25,19,.10)}
@@ -770,6 +771,7 @@
       <div id="chat">
       </div>
       <button class="drawer-btn" onclick="toggleChats()" title="Chats">☰</button>
+      <button class="theme-btn" id="theme-btn" onclick="toggleTheme()" title="Day / night">🌙</button>
       <aside class="drawer" id="drawer">
         <button class="drawer-new" onclick="newChat()">+ New chat</button>
         <div class="chat-list" id="chat-list"></div>
@@ -972,6 +974,21 @@ async function loadSummary(){
 }
 
 async function refresh(){ renderDocs(await api('/api/stats')); }
+function toggleTheme(){
+  const dark = document.documentElement.dataset.theme === 'dark';
+  document.documentElement.dataset.theme = dark ? 'light' : 'dark';
+  localStorage.setItem('studymate-theme', dark ? 'light' : 'dark');
+  $('theme-btn').textContent = dark ? '🌙' : '☀️';
+}
+(function(){
+  const saved = localStorage.getItem('studymate-theme') ||
+    (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  document.documentElement.dataset.theme = saved;
+  document.addEventListener('DOMContentLoaded', () => {
+    const b = $('theme-btn');
+    if(b) b.textContent = saved === 'dark' ? '☀️' : '🌙';
+  });
+})();
 async function toggleChats(){
   const drawer = $('drawer');
   drawer.classList.toggle('open');
