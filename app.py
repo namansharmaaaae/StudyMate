@@ -260,6 +260,39 @@ def extract_pdf_pages(data: bytes, password: str = "") -> list[str]:
     return pages
 
 
+def _describe_image(data: bytes, name: str) -> str:
+    """Vision model describes the photo so questions can be asked."""
+    key = os.environ.get("GROQ_API_KEY", "")
+    if not key:
+        return ""
+    import urllib.request
+    mime = "image/png" if name.endswith(".png") else "image/jpeg"
+    payload = json.dumps({
+        "model": os.environ.get("VISION_MODEL",
+                                "meta-llama/llama-4-scout-17b-16e-instruct"),
+        "messages": [{"role": "user", "content": [
+            {"type": "text", "text":
+             "Describe this image in detail for a student: what it "
+             "shows, the subject, any diagram labels, and what can "
+             "be learned from it."},
+            {"type": "image_url", "image_url": {"url":
+             f"data:{mime};base64," + base64.b64encode(data).decode()}},
+        ]}],
+    }).encode()
+    req = urllib.request.Request(
+        "https://api.groq.com/openai/v1/chat/completions", data=payload,
+        headers={"Authorization": f"Bearer {key}",
+                 "Content-Type": "application/json",
+                 "User-Agent": "StudyMate/1.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=40) as resp:
+            data_out = json.loads(resp.read())
+        return data_out["choices"][0]["message"]["content"]
+    except Exception as exc:
+        print(f"vision failed: {exc}", flush=True)
+        return ""
+
+
 def extract_upload(name: str, body: dict) -> list[str]:
     lower = name.lower()
     if lower.endswith((".txt", ".md")) and "text" in body:
@@ -272,7 +305,10 @@ def extract_upload(name: str, body: dict) -> list[str]:
     if lower.endswith(".pptx"):
         return ingest.extract_pptx_pages(data)
     if lower.endswith((".png", ".jpg", ".jpeg", ".webp", ".bmp")):
-        return [ingest.ocr_image(data)]
+        described = _describe_image(data, lower)
+        text = ingest.ocr_image(data)
+        return [(described + "\n\nText in image:\n" + text).strip()
+                if described else text]
     return [data.decode("utf-8", "ignore")]
 
 
