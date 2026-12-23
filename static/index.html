@@ -104,7 +104,19 @@
   .answer-body p{margin:0 0 12px;line-height:1.65}
   .answer-body ul{margin:0 0 12px;padding-left:20px;line-height:1.65}
   .answer-body li{margin-bottom:6px}
-  .chat-bar{display:flex;gap:8px;margin-bottom:12px}
+  .drawer-btn{position:fixed;left:18px;top:84px;z-index:45;width:44px;height:44px;
+    border-radius:14px;border:1px solid var(--border);background:var(--surface);
+    font-size:19px;cursor:pointer;box-shadow:0 8px 24px rgba(28,25,19,.10)}
+  .drawer{position:fixed;left:0;top:0;height:100dvh;width:300px;z-index:46;
+    background:var(--surface);border-right:1px solid var(--border);
+    padding:84px 16px 20px;transform:translateX(-105%);
+    transition:transform .35s var(--ease);overflow-y:auto}
+  .drawer.open{transform:none;box-shadow:24px 0 60px rgba(28,25,19,.16)}
+  .drawer-new{width:100%;padding:13px;border-radius:14px;border:0;cursor:pointer;
+    background:var(--ink);color:#fff;font-size:15px;margin-bottom:16px}
+  body[data-page="ask"] .modes button{font-size:15px;padding:10px 18px}
+  body[data-page="ask"] .pickers{font-size:15px}
+  body[data-page="ask"] .pickers select{font-size:15px;padding:10px 14px}
   .chat-list{display:flex;flex-direction:column;gap:4px;margin-bottom:14px;
     padding:10px;border:1px solid var(--border);border-radius:14px;
     background:var(--surface)}
@@ -757,11 +769,11 @@
     <div id="tab-chat" class="tabpane">
       <div id="chat">
       </div>
-      <div class="chat-bar">
-        <button class="quiet" onclick="toggleChats()">☰ Chats</button>
-        <button class="quiet" onclick="newChat()">+ New chat</button>
-      </div>
-      <div class="chat-list" id="chat-list" hidden></div>
+      <button class="drawer-btn" onclick="toggleChats()" title="Chats">☰</button>
+      <aside class="drawer" id="drawer">
+        <button class="drawer-new" onclick="newChat()">+ New chat</button>
+        <div class="chat-list" id="chat-list"></div>
+      </aside>
       <div class="doc-strip" id="doc-strip" aria-label="Your uploaded notes"></div>
       <div class="row between" style="margin-bottom:14px">
         <div class="modes" id="modes">
@@ -961,23 +973,23 @@ async function loadSummary(){
 
 async function refresh(){ renderDocs(await api('/api/stats')); }
 async function toggleChats(){
-  const list = $('chat-list');
-  if(!list.hidden){ list.hidden = true; return; }
+  const drawer = $('drawer');
+  drawer.classList.toggle('open');
+  if(!drawer.classList.contains('open')) return;
   const {chats} = await api('/api/chats');
-  list.innerHTML = chats.length
+  $('chat-list').innerHTML = chats.length
     ? chats.map(c => `<button onclick="openChat('${c.id}')">${esc(c.title)}</button>`).join('')
     : '<button>No saved chats yet</button>';
-  list.hidden = false;
 }
 async function newChat(){
   await api('/api/chats/new', {});
   $('chat').innerHTML = '';
-  $('chat-list').hidden = true;
+  $('drawer').classList.remove('open');
   addMsg('New chat — ask me anything, from your notes or the world.', 'bot');
 }
 async function openChat(id){
   const {chat} = await api('/api/chat?id=' + id);
-  $('chat-list').hidden = true;
+  $('drawer').classList.remove('open');
   if(!chat) return;
   $('chat').innerHTML = '';
   chat.messages.forEach(m => addMsg(m.content, m.role === 'user' ? 'you' : 'bot'));
