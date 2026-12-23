@@ -266,7 +266,8 @@ def _describe_image(data: bytes, name: str) -> str:
     if not key:
         return ""
     import urllib.request
-    mime = "image/png" if name.endswith(".png") else "image/jpeg"
+    mime = ("image/png" if name.endswith(".png") else
+            "image/webp" if name.endswith(".webp") else "image/jpeg")
     payload = json.dumps({
         "model": os.environ.get("VISION_MODEL",
                                 "meta-llama/llama-4-scout-17b-16e-instruct"),
@@ -307,8 +308,13 @@ def extract_upload(name: str, body: dict) -> list[str]:
     if lower.endswith((".png", ".jpg", ".jpeg", ".webp", ".bmp")):
         described = _describe_image(data, lower)
         text = ingest.ocr_image(data)
-        return [(described + "\n\nText in image:\n" + text).strip()
-                if described else text]
+        if described and text.strip():
+            return [described + "\n\nText in image:\n" + text]
+        if described:
+            return [described]
+        if text.strip():
+            return [text]
+        return ["This image could not be read. Try a clearer photo."]
     return [data.decode("utf-8", "ignore")]
 
 
