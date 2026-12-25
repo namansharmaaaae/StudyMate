@@ -1237,6 +1237,26 @@
     body[data-page="ask"] main{
       padding-top:calc(68px + env(safe-area-inset-top,0px))}
   }
+  /* Safe areas across the whole installed app: login page, chats
+     drawer and popups also stay clear of notch and home indicator */
+  body.auth-page .auth-side{
+    padding-top:calc(40px + env(safe-area-inset-top,0px))}
+  body.auth-page .auth-wrap{
+    padding-bottom:env(safe-area-inset-bottom,0px)}
+  .drawer{
+    padding-top:calc(84px + env(safe-area-inset-top,0px));
+    padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}
+  .logout-backdrop{
+    padding-top:calc(20px + env(safe-area-inset-top,0px));
+    padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}
+  .corner-nav{
+    bottom:calc(18px + env(safe-area-inset-bottom,0px))}
+  @media(max-width:640px){
+    .corner-nav{
+      bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+    body.auth-page .auth-side{
+      padding-top:calc(26px + env(safe-area-inset-top,0px))}
+  }
 </style>
 </head>
 <body class="auth-page">
