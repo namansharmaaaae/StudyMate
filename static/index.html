@@ -911,6 +911,38 @@
   @media (prefers-reduced-motion: reduce){
     .feature{opacity:1;transform:none}
     .hero h1 .w>span{transform:none;animation:none}}
+
+  /* mobile-fix-2: compact, no overlap, nothing invisible */
+  @media(max-width:640px){
+    .hero{padding:26px 4px 8px}
+    .hero h1{font-size:34px;line-height:1.08}
+    .hero p{font-size:15px}
+    .features{grid-template-columns:1fr;gap:12px}
+    .feature{padding:18px}
+    header .bar{flex-wrap:nowrap;overflow:hidden}
+    .bar .ghost,.bar .quiet{flex:none}
+    body[data-page="ask"] .toolbar{flex-wrap:nowrap}
+    body[data-page="ask"] .toolbar .modes{order:0;width:auto;flex:1;
+      display:flex;overflow-x:auto;scrollbar-width:none;
+      grid-template-columns:none}
+    body[data-page="ask"] .toolbar .modes::-webkit-scrollbar{display:none}
+    body[data-page="ask"] .modes button{flex:1 0 auto;padding:8px 12px;
+      font-size:13.5px;white-space:nowrap}
+    .opt-btn{flex:none;padding:0 12px;font-size:13.5px}
+    body[data-page="ask"] main{padding:10px 12px 190px}
+    .composer{display:flex;align-items:center;gap:6px}
+    .composer input{flex:1;min-width:0}
+    .composer button{flex:none}
+    .corner-nav a{padding:9px 10px;font-size:13px}
+    .msg.you{max-width:92%}
+    .tabs{overflow-x:auto;scrollbar-width:none;flex-wrap:nowrap}
+    .tabs::-webkit-scrollbar{display:none}
+    .tabs button{flex:none;white-space:nowrap}
+    .panel{border-radius:18px}
+    .auth-card{padding:22px 18px;border-radius:20px}
+    .auth-tabs button{padding:10px 6px;font-size:14px}
+    .google-btn{padding:12px 10px;font-size:14.5px}
+  }
 </style>
 </head>
 <body class="auth-page">
@@ -2636,6 +2668,7 @@ boot();
       });
     }, {threshold:.15});
     cards.forEach(c => io.observe(c));
+    setTimeout(() => cards.forEach(c => c.classList.add('revealed')), 900);
   } else {
     cards.forEach(c => c.classList.add('revealed'));
   }
