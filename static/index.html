@@ -972,6 +972,29 @@
     .feature-grid{padding:16px 12px 120px}
     main{padding-bottom:120px}
   }
+
+  /* mobile-fix-4: light theme, drawer, tabs */
+  html{background:var(--bg)}
+  body{transition:none;min-height:100dvh}
+  body:not(.auth-page){background:
+    radial-gradient(900px 520px at 88% -12%, rgba(242,165,65,.16), transparent 62%),
+    radial-gradient(760px 520px at -12% 18%, rgba(228,87,46,.09), transparent 62%),
+    var(--bg)}
+  .drawer{display:block !important}
+  .muted{color:var(--muted)}
+  #summary,#quiz{color:var(--text)}
+  @media(max-width:640px){
+    .tabs{display:flex;width:100%}
+    .tabs button{flex:1;padding:9px 4px;font-size:13px;white-space:nowrap}
+    .hero{padding-left:16px;padding-right:16px}
+    .hero .kicker{letter-spacing:.06em}
+    body:not(.auth-page){background:
+      radial-gradient(520px 340px at 90% -8%, rgba(242,165,65,.14), transparent 62%),
+      var(--bg)}
+    .bar .wordmark{font-size:15px}
+    .bar{gap:6px}
+    .corner-nav{background:var(--surface)}
+  }
 </style>
 </head>
 <body class="auth-page">
@@ -2029,6 +2052,8 @@ function renderProgress(report){
 
 let cards = [], cardIdx = 0, flipped = false;
 function renderCard(){
+  const nav = document.querySelector('.card-nav');
+  if(nav) nav.style.display = cards.length ? '' : 'none';
   const flash = $('flash');
   if(!cards.length){
     flash.textContent = 'No flashcards could be generated yet.';
@@ -2233,8 +2258,10 @@ function route(){
     requestAnimationFrame(() => moveGlider(document.querySelector('.tabs')));
   }
   if(page === 'ask'){
-    requestAnimationFrame(() => window.scrollTo(
-      {top: document.body.scrollHeight, behavior:'auto'}));
+    const toBottom = () => window.scrollTo(
+      {top: document.body.scrollHeight, behavior:'auto'});
+    requestAnimationFrame(toBottom);
+    setTimeout(toBottom, 480);
   } else {
     window.scrollTo({top:0, behavior:'smooth'});
   }
