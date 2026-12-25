@@ -1180,6 +1180,23 @@
   .profile-skip:hover{color:var(--text)}
   #turnstile-box{display:flex;justify-content:center;margin:4px 0 14px}
   #turnstile-box:empty{display:none}
+  /* New chat lives with the composer at the footer, not the toolbar */
+  .composer-actions{display:flex;justify-content:flex-end;
+    margin:0 2px 8px}
+  .new-chat-btn{
+    border:1px solid var(--border-strong);background:var(--surface);
+    color:var(--text);border-radius:999px;padding:7px 14px;
+    font:inherit;font-size:13.5px;font-weight:600;cursor:pointer;
+    box-shadow:0 6px 18px -10px rgba(90,60,20,.35);
+    transition:transform .2s var(--ease),border-color .2s}
+  .new-chat-btn:hover{transform:translateY(-1px);
+    border-color:var(--brand-2)}
+  .new-chat-btn:active{transform:scale(.97)}
+  @media(max-width:640px){
+    body[data-page="ask"] .composer-actions{order:5;flex:none;margin:0 2px 8px}
+    body[data-page="ask"] .composer{order:6}
+    body[data-page="ask"] #voice-hint{order:7}
+  }
 </style>
 </head>
 <body class="auth-page">
@@ -1450,7 +1467,6 @@
       </aside>
       <div class="toolbar">
       <button type="button" class="drawer-btn" onclick="toggleChats()" title="Chats" aria-label="Chats">☰</button>
-      <button type="button" class="opt-btn" onclick="newChat()">+ New chat</button>
         <div class="modes" id="modes">
           <button type="button" data-mode="standard" class="active">Standard</button>
           <button type="button" data-mode="eli5">Simple</button>
@@ -1495,6 +1511,9 @@
         </span>
       </div>
       <div id="chat">
+      </div>
+      <div class="composer-actions">
+        <button type="button" class="new-chat-btn" onclick="newChat()">+ New chat</button>
       </div>
       <form class="composer" onsubmit="ask(event)">
         <button type="button" class="mic" onclick="$('file').click()"
