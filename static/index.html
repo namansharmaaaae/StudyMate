@@ -943,6 +943,35 @@
     .auth-tabs button{padding:10px 6px;font-size:14px}
     .google-btn{padding:12px 10px;font-size:14.5px}
   }
+
+  /* mobile-fix-3: from real iPhone test */
+  .hero h1{background:none;color:var(--text);
+    -webkit-background-clip:initial;background-clip:initial}
+  .theme-btn.top{display:grid;place-items:center;padding:0;line-height:1;
+    font-size:17px}
+  .toolbar .drawer-btn{position:static !important;width:44px;height:44px;
+    flex:none;display:grid;place-items:center;padding:0}
+  footer{padding-bottom:120px}
+  .corner-nav{box-sizing:border-box;
+    background:color-mix(in srgb,var(--surface) 94%,transparent)}
+  .tabs{max-width:100%;overflow-x:auto;scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .empty{color:var(--muted)}
+  .sample{color:var(--text);border-color:var(--border-strong)}
+  .google-btn svg{flex:none;width:19px;height:19px}
+  body.auth-page .google-btn{color:#f7f1e5}
+  @media(max-width:640px){
+    body.auth-page .auth-side h2{max-width:none;font-size:30px;
+      line-height:1.12;overflow:visible}
+    body.auth-page .auth-side{overflow:visible;padding-bottom:10px}
+    .corner-nav{left:10px;right:10px;width:auto}
+    body[data-page="ask"] .toolbar{flex-wrap:wrap}
+    body[data-page="ask"] .toolbar .modes{order:9;flex-basis:100%;
+      display:flex;overflow-x:auto}
+    .hero p{color:var(--muted)}
+    .feature-grid{padding:16px 12px 120px}
+    main{padding-bottom:120px}
+  }
 </style>
 </head>
 <body class="auth-page">
@@ -2175,6 +2204,7 @@ const ROUTE_NAME = {chat:'ask', summary:'remember', cards:'remember',
 function go(tab){ location.hash = '#/' + (ROUTE_NAME[tab] || tab); }
 function route(){
   if(!currentUser){ showAuth(); return; }
+  document.body.classList.remove('auth-page');
   $('view-auth').hidden = true;
   const key = (location.hash.replace('#/', '') || 'home').toLowerCase();
   const tab = ROUTES[key] || 'home';
@@ -2202,7 +2232,12 @@ function route(){
     showTab(tab, btn);
     requestAnimationFrame(() => moveGlider(document.querySelector('.tabs')));
   }
-  window.scrollTo({top:0, behavior:'smooth'});
+  if(page === 'ask'){
+    requestAnimationFrame(() => window.scrollTo(
+      {top: document.body.scrollHeight, behavior:'auto'}));
+  } else {
+    window.scrollTo({top:0, behavior:'smooth'});
+  }
 }
 window.addEventListener('hashchange', route);
 
