@@ -3,6 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14110d">
+<script>
+  /* Set the theme before first paint so day/night never flashes. */
+  (function(){
+    var saved = null;
+    try{ saved = localStorage.getItem('studymate-theme'); }catch(e){}
+    var theme = saved ||
+      (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    document.documentElement.dataset.theme = theme;
+    document.querySelector('meta[name="theme-color"]').content =
+      theme === 'dark' ? '#14110d' : '#faf6ef';
+  })();
+</script>
 <title>StudyMate — Ask anything. Learn everything.</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1002,6 +1015,97 @@
   html[data-theme="dark"] body:not(.auth-page){
     background:var(--bg) !important;color:var(--text)}
   #summary,#quiz{color:var(--muted);font-size:15px}
+
+  /* smooth-motion pass: one synchronized theme crossfade.
+     Colour variables themselves transition, so every surface changes
+     together. Per-element background transitions (the old flicker:
+     header, cards and composer each fading on their own clock) are off. */
+  @property --bg{syntax:"<color>";inherits:true;initial-value:#faf6ef}
+  @property --surface{syntax:"<color>";inherits:true;initial-value:#fffdf8}
+  @property --surface-2{syntax:"<color>";inherits:true;initial-value:#f3ecdf}
+  @property --text{syntax:"<color>";inherits:true;initial-value:#1c1913}
+  @property --muted{syntax:"<color>";inherits:true;initial-value:#6f675a}
+  @property --faint{syntax:"<color>";inherits:true;initial-value:#a89d8c}
+  @property --border{syntax:"<color>";inherits:true;initial-value:#e7ddcb}
+  @property --border-strong{syntax:"<color>";inherits:true;initial-value:#d8cbb2}
+  @property --accent{syntax:"<color>";inherits:true;initial-value:#1c1913}
+  @property --accent-text{syntax:"<color>";inherits:true;initial-value:#fff8ec}
+  @property --brand{syntax:"<color>";inherits:true;initial-value:#e4572e}
+  @property --brand-2{syntax:"<color>";inherits:true;initial-value:#f2a541}
+  :root{
+    transition:--bg .45s var(--ease),--surface .45s var(--ease),
+      --surface-2 .45s var(--ease),--text .45s var(--ease),
+      --muted .45s var(--ease),--faint .45s var(--ease),
+      --border .45s var(--ease),--border-strong .45s var(--ease),
+      --accent .45s var(--ease),--accent-text .45s var(--ease),
+      --brand .45s var(--ease),--brand-2 .45s var(--ease);
+  }
+  html[data-theme="dark"]{color-scheme:dark}
+  html[data-theme="light"]{color-scheme:light}
+  body,header,.panel,.msg,.drawer,.auth-card,.feature,.corner-nav{
+    transition:none}
+  header .bar{transition:padding .3s var(--ease)}
+  header .wordmark{transition:font-size .3s var(--ease)}
+  .drawer{transition:transform .38s var(--ease)}
+  .corner-nav a{transition:transform .2s var(--ease)}
+  button{transition:opacity .18s var(--ease),transform .12s var(--ease)}
+  .composer{transition:box-shadow .35s var(--ease),transform .35s var(--ease)}
+  .theme-btn.top{transition:transform .3s var(--ease)}
+  .theme-btn.top:hover{transform:scale(1.06)}
+  /* No whole-page view-transition snapshots: they repaint the fixed
+     header/footer too and read as flicker on a phone. Only the content
+     between header and footer moves. */
+  ::view-transition-old(root),::view-transition-new(root){animation:none}
+  .content-in{animation:contentIn .38s var(--ease) both}
+  @keyframes contentIn{
+    from{opacity:0;transform:translateY(10px)}
+    to{opacity:1;transform:none}}
+  main.page-in{animation:none}
+  @media (prefers-reduced-motion: reduce){
+    :root{transition:none}
+    .content-in{animation:none}}
+
+  /* mobile-fix-6: Ask is an app shell on phones.
+     Header (StudyMate + Upload) stays at the top, composer
+     (Ask anything…) + bottom nav stay at the bottom, and only the
+     chat between them scrolls. */
+  @media(max-width:640px){
+    body[data-page="ask"]{
+      height:100dvh;overflow:hidden;
+      display:flex;flex-direction:column}
+    body[data-page="ask"] header{
+      position:relative;top:auto;flex:none;z-index:30;
+      backdrop-filter:none;
+      background:color-mix(in srgb,var(--bg) 94%,transparent)}
+    body[data-page="ask"] footer{display:none}
+    body[data-page="ask"] main{
+      flex:1;min-height:0;width:100%;max-width:none;margin:0;
+      padding:10px 12px calc(66px + env(safe-area-inset-bottom,0px));
+      display:flex;flex-direction:column;overflow:hidden}
+    body[data-page="ask"] main>section.panel{
+      flex:1;min-height:0;display:flex;flex-direction:column}
+    body[data-page="ask"] #tab-chat{
+      flex:1;min-height:0;display:flex;flex-direction:column}
+    body[data-page="ask"] .toolbar{order:1;flex:none;margin-bottom:10px}
+    body[data-page="ask"] #tab-chat .pickers{order:2;flex:none}
+    body[data-page="ask"] #chat{
+      order:3;flex:1;min-height:0;overflow-y:auto;
+      -webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+      scrollbar-width:none;margin:0;padding:4px 2px 16px}
+    body[data-page="ask"] #chat::-webkit-scrollbar{display:none}
+    body[data-page="ask"] .doc-strip{
+      order:4;position:static;flex:none;width:auto;transform:none;
+      margin:0 0 8px;padding:2px}
+    body[data-page="ask"] .composer{
+      order:5;position:static;flex:none;width:100%;left:auto;right:auto;
+      transform:none;backdrop-filter:none;background:var(--surface)}
+    body[data-page="ask"] .composer:focus-within{transform:none}
+    body[data-page="ask"] #voice-hint{order:6;flex:none;margin:6px 2px 0}
+    body[data-page="ask"] .corner-nav{
+      backdrop-filter:none;background:var(--surface)}
+    body[data-page="ask"] .upload-toast{
+      bottom:calc(196px + env(safe-area-inset-bottom,0px))}
+  }
 </style>
 </head>
 <body class="auth-page">
@@ -1439,23 +1543,28 @@ async function loadSummary(){
 
 async function refresh(){ renderDocs(await api('/api/stats')); }
 function toggleTheme(){
-  const dark = document.documentElement.dataset.theme === 'dark';
-  document.documentElement.dataset.theme = dark ? 'light' : 'dark';
-  localStorage.setItem('studymate-theme', dark ? 'light' : 'dark');
+  const next = document.documentElement.dataset.theme === 'dark'
+    ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  try{ localStorage.setItem('studymate-theme', next); }catch(e){}
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if(meta) meta.content = next === 'dark' ? '#14110d' : '#faf6ef';
   if(currentUser) document.body.classList.remove('auth-page');
   const b = $('theme-btn');
-  b.style.transform = 'rotate(360deg) scale(1.15)';
-  setTimeout(() => { b.textContent = dark ? '🌙' : '☀️';
-    b.style.transform = ''; }, 220);
+  b.textContent = next === 'dark' ? '☀️' : '🌙';
+  if(b.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches){
+    b.animate(
+      [{transform:'rotate(-35deg) scale(.82)', opacity:.35},
+       {transform:'rotate(0deg) scale(1)', opacity:1}],
+      {duration:340, easing:'cubic-bezier(.22,.61,.36,1)'});
+  }
 }
 (function(){
-  const saved = localStorage.getItem('studymate-theme') ||
-    (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-  document.documentElement.dataset.theme = saved;
-  document.addEventListener('DOMContentLoaded', () => {
-    const b = $('theme-btn');
-    if(b) b.textContent = saved === 'dark' ? '☀️' : '🌙';
-  });
+  /* Theme itself is set in <head> before first paint; only the icon
+     needs syncing here. */
+  const b = $('theme-btn');
+  if(b) b.textContent =
+    document.documentElement.dataset.theme === 'dark' ? '☀️' : '🌙';
 })();
 function closeChats(){
   $('drawer').classList.remove('open');
@@ -1490,6 +1599,7 @@ async function openChat(id){
   if(!chat) return;
   $('chat').innerHTML = '';
   chat.messages.forEach(m => addMsg(m.content, m.role === 'user' ? 'you' : 'bot'));
+  requestAnimationFrame(() => scrollChatBottom(false));
 }
 async function loadSample(){
   const btn = $('sample-btn');
@@ -1610,6 +1720,27 @@ function formatAnswer(text){
   }).join('');
 }
 
+/* On phones the Ask page is an app shell: only #chat scrolls, between
+   the fixed header and the fixed composer/nav. Everywhere else the
+   page itself scrolls. These helpers hide that difference. */
+function chatShell(){
+  return window.innerWidth <= 640 &&
+    document.body.dataset.page === 'ask' ? $('chat') : null;
+}
+function nearChatBottom(){
+  const shell = chatShell();
+  if(shell)
+    return shell.scrollHeight - shell.clientHeight - shell.scrollTop < 420;
+  return window.innerHeight + window.scrollY >
+    document.body.scrollHeight - 420;
+}
+function scrollChatBottom(smooth){
+  const shell = chatShell();
+  const behavior = smooth && window.innerWidth > 640 ? 'smooth' : 'auto';
+  if(shell) shell.scrollTo({top:shell.scrollHeight, behavior});
+  else window.scrollTo({top:document.body.scrollHeight, behavior});
+}
+
 function addMsg(text, cls, citations, confidence, image){
   const div = document.createElement('div');
   div.className = 'msg ' + cls;
@@ -1685,15 +1816,11 @@ function addMsg(text, cls, citations, confidence, image){
     chip.textContent = confidence.level === 'low' ? 'Not fully sure — check the source below' : 'From your notes';
     div.append(document.createElement('br'), chip);
   }
+  const follow = nearChatBottom() || div.classList.contains('you');
   $('chat').append(div);
   // Only follow new messages if the user is already near the bottom
-  // (or just sent one). Never yank the page while they are reading.
-  const nearBottom = window.innerHeight + window.scrollY
-    > document.body.scrollHeight - 420;
-  if(nearBottom || div.classList.contains('you')){
-    window.scrollTo({top: document.body.scrollHeight,
-      behavior: window.innerWidth <= 640 ? 'auto' : 'smooth'});
-  }
+  // (or just sent one). Never yank the chat while they are reading.
+  if(follow) scrollChatBottom(true);
   return div;
 }
 
@@ -1837,11 +1964,9 @@ async function askQuestion(q){
       revealQueue = revealQueue.slice(n);
       textNode.innerHTML = formatAnswer(shownText);
       const now = performance.now();
-      const nearBottom = window.innerHeight + window.scrollY
-        > document.body.scrollHeight - 420;
-      if(nearBottom && now - lastScroll > 160){
+      if(nearChatBottom() && now - lastScroll > 160){
         lastScroll = now;
-        window.scrollTo(0, document.body.scrollHeight);
+        scrollChatBottom(false);
       }
       if(revealQueue) requestAnimationFrame(revealStep);
       else revealing = false;
@@ -2244,20 +2369,10 @@ function route(){
   const page = tab === 'home' ? 'home'
     : tab === 'chat' ? 'ask'
     : (tab === 'upload' || tab === 'youtube') ? tab : 'remember';
-  const applyPage = () => {
-    document.body.dataset.page = page;
-    $('view-home').hidden = page !== 'home';
-    $('view-app').hidden = page === 'home';
-  };
-  if(document.startViewTransition &&
-     document.body.dataset.page !== page){
-    document.startViewTransition(applyPage);
-  } else {
-    applyPage();
-    const main = document.querySelector('main');
-    if(main){ main.classList.remove('page-in');
-      void main.offsetWidth; main.classList.add('page-in'); }
-  }
+  const changed = document.body.dataset.page !== page;
+  document.body.dataset.page = page;
+  $('view-home').hidden = page !== 'home';
+  $('view-app').hidden = page === 'home';
   document.querySelectorAll('.corner-nav a').forEach(a =>
     a.classList.toggle('active', a.dataset.pageLink === page));
   if(page !== 'home' && tab !== 'upload' && tab !== 'youtube'){
@@ -2265,13 +2380,22 @@ function route(){
     showTab(tab, btn);
     requestAnimationFrame(() => moveGlider(document.querySelector('.tabs')));
   }
+  if(changed){
+    /* Animate only the content between the fixed header and footer.
+       Whole-page snapshots repainted the header/nav and flickered. */
+    const el = page === 'home' ? $('view-home')
+      : page === 'ask' ? $('chat') : $('view-app');
+    if(el){
+      el.classList.remove('content-in');
+      void el.offsetWidth;
+      el.classList.add('content-in');
+    }
+  }
   if(page === 'ask'){
-    const toBottom = () => window.scrollTo(
-      {top: document.body.scrollHeight, behavior:'auto'});
-    requestAnimationFrame(toBottom);
-    setTimeout(toBottom, 480);
+    requestAnimationFrame(() => scrollChatBottom(false));
+    setTimeout(() => scrollChatBottom(false), 420);
   } else {
-    window.scrollTo({top:0, behavior:'smooth'});
+    window.scrollTo({top:0, behavior:'auto'});
   }
 }
 window.addEventListener('hashchange', route);
