@@ -995,6 +995,13 @@
     .bar{gap:6px}
     .corner-nav{background:var(--surface)}
   }
+
+  /* mobile-fix-5: force light body */
+  html[data-theme="light"] body:not(.auth-page){
+    background:var(--bg) !important;color:var(--text)}
+  html[data-theme="dark"] body:not(.auth-page){
+    background:var(--bg) !important;color:var(--text)}
+  #summary,#quiz{color:var(--muted);font-size:15px}
 </style>
 </head>
 <body class="auth-page">
@@ -1435,6 +1442,7 @@ function toggleTheme(){
   const dark = document.documentElement.dataset.theme === 'dark';
   document.documentElement.dataset.theme = dark ? 'light' : 'dark';
   localStorage.setItem('studymate-theme', dark ? 'light' : 'dark');
+  if(currentUser) document.body.classList.remove('auth-page');
   const b = $('theme-btn');
   b.style.transform = 'rotate(360deg) scale(1.15)';
   setTimeout(() => { b.textContent = dark ? '🌙' : '☀️';
