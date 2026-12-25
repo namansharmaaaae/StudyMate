@@ -1097,6 +1097,13 @@
       scrollbar-width:none;margin:0;padding:0 2px 16px}
     body[data-page="ask"] #chat::-webkit-scrollbar{display:none}
     body[data-page="ask"] #chat>.msg:first-child{margin-top:8px}
+    /* Messages fade out under the toolbar and above the composer
+       instead of showing a hard-clipped half-line. */
+    body[data-page="ask"] #chat{
+      -webkit-mask-image:linear-gradient(to bottom,
+        transparent 0,#000 30px,#000 calc(100% - 20px),transparent 100%);
+      mask-image:linear-gradient(to bottom,
+        transparent 0,#000 30px,#000 calc(100% - 20px),transparent 100%)}
     body[data-page="ask"] .doc-strip{
       order:4;position:static;flex:none;width:auto;transform:none;
       margin:0 0 8px;padding:2px}
