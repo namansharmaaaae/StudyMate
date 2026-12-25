@@ -799,6 +799,24 @@
   }
 
   .pw-hint{display:block;margin-top:6px;font-size:12.5px;color:#a89d8c;line-height:1.45}
+
+  /* stop / edit prompt */
+  #ask-btn.stop{background:var(--bad);color:#fff}
+  .msg .prompt-tools{display:flex;gap:6px;align-items:center;justify-content:flex-end;
+    margin-top:8px;font-size:12.5px;color:var(--muted)}
+  .prompt-tools button{border:1px solid var(--border);background:var(--surface);
+    color:var(--muted);border-radius:999px;padding:4px 10px;cursor:pointer;font:inherit}
+  .prompt-tools button:hover{color:var(--text);border-color:var(--border-strong)}
+  .prompt-tools button:disabled{opacity:.35;cursor:default}
+  .prompt-edit{width:100%;min-width:min(420px,72vw);font:inherit;color:var(--text);
+    background:var(--surface);border:1px solid var(--border-strong);
+    border-radius:12px;padding:10px 12px;resize:vertical}
+  .drawer{z-index:90}
+  .drawer-backdrop{position:fixed;inset:0;z-index:89;background:rgba(20,16,10,.35);
+    opacity:0;pointer-events:none;transition:opacity .3s var(--ease)}
+  .drawer-backdrop.show{opacity:1;pointer-events:auto}
+  .toolbar .drawer-btn{position:relative;z-index:5}
+
 </style>
 </head>
 <body class="auth-page">
@@ -1021,12 +1039,14 @@
     </nav>
 
     <div id="tab-chat" class="tabpane">
+      <div class="drawer-backdrop" id="drawer-backdrop" onclick="closeChats()"></div>
       <aside class="drawer" id="drawer">
         <button class="drawer-new" onclick="newChat()">+ New chat</button>
         <div class="chat-list" id="chat-list"></div>
       </aside>
       <div class="toolbar">
-      <button class="drawer-btn" onclick="toggleChats()" title="Chats">☰</button>
+      <button type="button" class="drawer-btn" onclick="toggleChats()" title="Chats" aria-label="Chats">☰</button>
+      <button type="button" class="opt-btn" onclick="newChat()">+ New chat</button>
         <div class="modes" id="modes">
           <button type="button" data-mode="standard" class="active">Standard</button>
           <button type="button" data-mode="eli5">Simple</button>
@@ -1245,24 +1265,36 @@ function toggleTheme(){
     if(b) b.textContent = saved === 'dark' ? '☀️' : '🌙';
   });
 })();
+function closeChats(){
+  $('drawer').classList.remove('open');
+  $('drawer-backdrop').classList.remove('show');
+}
 async function toggleChats(){
   const drawer = $('drawer');
-  drawer.classList.toggle('open');
-  if(!drawer.classList.contains('open')) return;
-  const {chats} = await api('/api/chats');
-  $('chat-list').innerHTML = chats.length
-    ? chats.map(c => `<button onclick="openChat('${c.id}')">${esc(c.title)}</button>`).join('')
-    : '<button>No saved chats yet</button>';
+  const opening = !drawer.classList.contains('open');
+  drawer.classList.toggle('open', opening);
+  $('drawer-backdrop').classList.toggle('show', opening);
+  if(!opening) return;
+  $('chat-list').innerHTML = '<button>Loading chats…</button>';
+  try{
+    const {chats} = await api('/api/chats');
+    $('chat-list').innerHTML = chats.length
+      ? chats.map(c => `<button onclick="openChat('${c.id}')">${esc(c.title)}</button>`).join('')
+      : '<button>No saved chats yet</button>';
+  }catch(err){
+    $('chat-list').innerHTML = '<button>Could not load chats — tap ☰ to retry</button>';
+  }
 }
 async function newChat(){
-  await api('/api/chats/new', {});
+  closeChats();
   $('chat').innerHTML = '';
-  $('drawer').classList.remove('open');
   addMsg('New chat — ask me anything, from your notes or the world.', 'bot');
+  if(window.innerWidth > 640) $('q').focus();
+  try{ await api('/api/chats/new', {}); }catch(err){ /* UI already reset */ }
 }
 async function openChat(id){
   const {chat} = await api('/api/chat?id=' + id);
-  $('drawer').classList.remove('open');
+  closeChats();
   if(!chat) return;
   $('chat').innerHTML = '';
   chat.messages.forEach(m => addMsg(m.content, m.role === 'user' ? 'you' : 'bot'));
@@ -1402,7 +1434,24 @@ function addMsg(text, cls, citations, confidence, image){
     body.innerHTML = formatAnswer(cleanText);
     div.append(body);
   } else {
-    div.append(document.createTextNode(cleanText));
+    const span = document.createElement('span');
+    span.className = 'prompt-text';
+    span.textContent = cleanText;
+    div.append(span);
+    div._versions = [cleanText];
+    div._vIndex = 0;
+    const tools = document.createElement('div');
+    tools.className = 'prompt-tools';
+    tools.innerHTML =
+      '<button type="button" class="pv-prev" title="Previous version">‹</button>' +
+      '<span class="pv-count"></span>' +
+      '<button type="button" class="pv-next" title="Next version">›</button>' +
+      '<button type="button" class="pv-edit" title="Edit this prompt">✎ Edit</button>';
+    tools.querySelector('.pv-edit').onclick = () => editPrompt(div);
+    tools.querySelector('.pv-prev').onclick = () => switchVersion(div, -1);
+    tools.querySelector('.pv-next').onclick = () => switchVersion(div, 1);
+    div.append(tools);
+    renderVersionTools(div);
   }
   if(image && image.url){
     const fig = document.createElement('figure');
@@ -1456,6 +1505,69 @@ function addMsg(text, cls, citations, confidence, image){
   return div;
 }
 
+
+function renderVersionTools(div){
+  const tools = div.querySelector('.prompt-tools');
+  if(!tools) return;
+  const many = div._versions.length > 1;
+  tools.querySelector('.pv-prev').hidden = !many;
+  tools.querySelector('.pv-next').hidden = !many;
+  tools.querySelector('.pv-count').hidden = !many;
+  tools.querySelector('.pv-count').textContent =
+    (div._vIndex + 1) + ' / ' + div._versions.length;
+  tools.querySelector('.pv-prev').disabled = div._vIndex === 0;
+  tools.querySelector('.pv-next').disabled =
+    div._vIndex === div._versions.length - 1;
+}
+function switchVersion(div, delta){
+  const next = div._vIndex + delta;
+  if(next < 0 || next >= div._versions.length) return;
+  div._vIndex = next;
+  div.querySelector('.prompt-text').textContent = div._versions[next];
+  renderVersionTools(div);
+}
+function editPrompt(div){
+  if(div.querySelector('.prompt-edit')) return;
+  const span = div.querySelector('.prompt-text');
+  const tools = div.querySelector('.prompt-tools');
+  const area = document.createElement('textarea');
+  area.className = 'prompt-edit';
+  area.value = div._versions[div._vIndex];
+  area.rows = Math.min(6, Math.max(2, area.value.split('\n').length + 1));
+  span.hidden = true;
+  tools.hidden = true;
+  div.insertBefore(area, tools);
+  const row = document.createElement('div');
+  row.className = 'prompt-tools';
+  row.innerHTML = '<button type="button" class="pe-cancel">Cancel</button>' +
+    '<button type="button" class="pe-save">Save &amp; ask again</button>';
+  div.append(row);
+  const cleanup = () => { area.remove(); row.remove();
+    span.hidden = false; tools.hidden = false; };
+  row.querySelector('.pe-cancel').onclick = cleanup;
+  row.querySelector('.pe-save').onclick = () => {
+    const edited = area.value.trim();
+    if(!edited) return;
+    cleanup();
+    if(edited === div._versions[div._vIndex]) return;
+    div._versions = div._versions.slice(0, div._vIndex + 1);
+    div._versions.push(edited);
+    div._vIndex = div._versions.length - 1;
+    span.textContent = edited;
+    renderVersionTools(div);
+    // Drop everything after this prompt and ask the edited version.
+    let sib = div.nextElementSibling;
+    while(sib){ const next = sib.nextElementSibling; sib.remove(); sib = next; }
+    askQuestion(edited);
+  };
+  area.focus();
+  area.setSelectionRange(area.value.length, area.value.length);
+}
+let currentAbort = null;
+function stopAnswer(){
+  if(currentAbort) currentAbort.abort();
+}
+
 let answerMode = 'standard';
 document.querySelectorAll('#modes button').forEach(btn => {
   btn.addEventListener('click', () => {
@@ -1467,13 +1579,22 @@ document.querySelectorAll('#modes button').forEach(btn => {
 
 async function ask(e){
   e.preventDefault();
+  if(currentAbort){ stopAnswer(); return; }
   if(listening) toggleMic();   // sending closes the mic first
   const q = $('q').value.trim();
   if(!q) return;
   $('q').value = '';
   addMsg(q, 'you');
+  askQuestion(q);
+}
+async function askQuestion(q){
+  if(currentAbort) stopAnswer();
   const btn = $('ask-btn');
-  btn.disabled = true;
+  btn.textContent = '■ Stop';
+  btn.classList.add('stop');
+  btn.type = 'button';
+  btn.onclick = stopAnswer;
+  currentAbort = new AbortController();
   const pending = addMsg('', 'bot');
   pending.classList.add('thinking');
   const thinkStart = Date.now();
@@ -1492,6 +1613,7 @@ async function ask(e){
   try{
     const response = await fetch('/api/ask/stream', {
       method:'POST', headers:{'Content-Type':'application/json'},
+      signal: currentAbort.signal,
       body:JSON.stringify({question:q, mode:answerMode,
         lang:$('lang-picker').value,
         source_id:$('source-picker').value || null})});
@@ -1504,19 +1626,24 @@ async function ask(e){
     const decoder = new TextDecoder();
     let buffer = '', final = null, revealQueue = '', revealing = false;
     let lastScroll = 0;
+    let streamDone = false;
     const revealStep = () => {
       if(!revealQueue){ revealing = false; return; }
-      // Smooth character flow like ChatGPT: a few chars per frame,
-      // faster only when a big backlog builds up.
-      revealStep.tick = (revealStep.tick || 0) + 1;
-      if(revealStep.tick % 2) { requestAnimationFrame(revealStep); return; }
-      const n = revealQueue.length > 600 ? 2 : 1;
+      // First 200 chars stream, the middle appears at once, and the
+      // last 200 chars stream — feels live without taking forever.
+      let n;
+      if(shownText.length < 200){
+        n = Math.min(3, 200 - shownText.length, revealQueue.length);
+      } else if(!streamDone){
+        // Dump everything except a 200-char tail held for the end.
+        n = Math.max(0, revealQueue.length - 200);
+        if(n === 0){ revealing = false; return; }
+      } else {
+        n = Math.min(3, revealQueue.length);
+      }
       shownText += revealQueue.slice(0, n);
-      textNode.innerHTML = formatAnswer(shownText);
       revealQueue = revealQueue.slice(n);
-      // Follow the text only if the user is already near the bottom,
-      // and at most ~8x/sec: scrollIntoView every frame forces layout
-      // 60x/sec and makes the flow stutter, especially on phones.
+      textNode.innerHTML = formatAnswer(shownText);
       const now = performance.now();
       const nearBottom = window.innerHeight + window.scrollY
         > document.body.scrollHeight - 420;
@@ -1524,7 +1651,14 @@ async function ask(e){
         lastScroll = now;
         window.scrollTo(0, document.body.scrollHeight);
       }
-      requestAnimationFrame(revealStep);
+      if(revealQueue) requestAnimationFrame(revealStep);
+      else revealing = false;
+    };
+    const kickReveal = () => {
+      if(!revealing && revealQueue){
+        revealing = true;
+        requestAnimationFrame(revealStep);
+      }
     };
     for(;;){
       const {done, value} = await reader.read();
@@ -1540,11 +1674,13 @@ async function ask(e){
           pending.classList.remove('thinking');
           clearInterval(thinkTick); thinkTimer.remove();
           revealQueue += data.text;
-          if(!revealing){ revealing = true; requestAnimationFrame(revealStep); }
+          kickReveal();
         }
         if(event === 'done') final = data;
       }
     }
+    streamDone = true;
+    kickReveal();
     while(revealQueue) await new Promise(r => setTimeout(r, 30));
     pending.remove();
     const answer = final ? final.answer : shownText;
@@ -1554,9 +1690,19 @@ async function ask(e){
     lastAnswer = answer;
     speak(answer);
   }catch(err){
+    clearInterval(thinkTick);
     pending.remove();
-    addMsg(err.message, 'bot');
+    if(err.name === 'AbortError'){
+      addMsg(shownText ? shownText + '\n\n⏸ Stopped.' : '⏸ Stopped.', 'bot');
+    } else {
+      addMsg(err.message, 'bot');
+    }
   }finally{
+    currentAbort = null;
+    btn.textContent = 'Ask';
+    btn.classList.remove('stop');
+    btn.type = 'submit';
+    btn.onclick = null;
     btn.disabled = false;
     if(window.innerWidth > 640) $('q').focus();
   }
