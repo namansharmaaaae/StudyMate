@@ -491,8 +491,13 @@ class StudyAssistant:
         if personal:
             return personal
         if not self.index:
+            # General questions deserve the big model: the small one
+            # sometimes refuses harmless topics (e.g. a misspelled
+            # movie name) instead of answering.
+            self._route = "big"
             general = self._general_answer(
-                question, mode, on_token, user_profile, user_memory)
+                question, mode, on_token, user_profile, user_memory,
+                history)
             if general:
                 return general
             return {"answer": "Ask me anything — or upload notes and "
@@ -582,7 +587,8 @@ class StudyAssistant:
                         "translated": summary["translated"],
                         "rewritten_query": None}
             general = self._general_answer(
-                question, mode, on_token, user_profile, user_memory)
+                question, mode, on_token, user_profile, user_memory,
+                history)
             if general:
                 return general
             return {
@@ -751,7 +757,8 @@ class StudyAssistant:
                 "unless they ask about it.")
 
     def _general_answer(self, question, mode="standard", on_token=None,
-                        user_profile=None, user_memory=""):
+                        user_profile=None, user_memory="",
+                        history=None):
         """No notes needed: answer from general knowledge + a photo."""
         class _C:  # minimal chunk-like for _llm_answer context
             citation = "general knowledge"
@@ -762,9 +769,10 @@ class StudyAssistant:
                 "for this question. Answer fully from your general "
                 "knowledge, beautifully and precisely, like a great "
                 "teacher. Do NOT mention notes, PDFs, or that "
-                "anything is missing — just give the answer.)",
-                [(_C(), 0.0, {})], mode=mode, on_token=on_token,
-                user_profile=user_profile, user_memory=user_memory)
+                "anything is missing — just give the answer. Interpret misspellings charitably (e.g. a misspelled movie or topic name means that movie/topic), and use the conversation history for follow-ups like 'why'.)",
+                [(_C(), 0.0, {})], history=history, mode=mode,
+                on_token=on_token, user_profile=user_profile,
+                user_memory=user_memory)
         except Exception as exc:
             globals()["LAST_LLM_ERROR"] = f"{type(exc).__name__}: {exc}"[:300]
             return None
