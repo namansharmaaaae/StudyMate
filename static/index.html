@@ -170,6 +170,26 @@
     background:var(--accent);animation:slide 1.2s var(--ease) infinite}
   .upload-toast.done .upload-bar i{animation:none;width:100%;background:#1a9e54}
   @keyframes slide{0%{transform:translateX(-110%)}100%{transform:translateX(280%)}}
+
+  .logout-backdrop{position:fixed;inset:0;z-index:80;display:grid;place-items:center;
+    padding:20px;background:rgba(20,16,10,.42);backdrop-filter:blur(6px);
+    opacity:0;pointer-events:none;transition:opacity .28s var(--ease)}
+  .logout-backdrop.show{opacity:1;pointer-events:auto}
+  .logout-card{width:min(380px,100%);background:var(--surface);color:var(--text);
+    border:1px solid var(--border);border-radius:22px;padding:26px;
+    box-shadow:0 28px 70px rgba(28,25,19,.24);
+    transform:translateY(12px) scale(.98);transition:transform .32s var(--ease)}
+  .logout-backdrop.show .logout-card{transform:none}
+  .logout-card h2{margin:0 0 8px;font-size:21px;letter-spacing:-.02em}
+  .logout-card p{margin:0;color:var(--muted);font-size:14.5px;line-height:1.6}
+  .logout-actions{display:flex;gap:10px;margin-top:24px}
+  .logout-actions button{flex:1;padding:12px 16px;border-radius:999px;cursor:pointer;
+    font:inherit;font-weight:650;transition:transform .22s var(--ease),background .22s,border-color .22s}
+  .logout-actions button:active{transform:scale(.97)}
+  .logout-cancel{border:1px solid var(--border-strong);background:transparent;color:var(--text)}
+  .logout-cancel:hover{background:var(--surface-2)}
+  .logout-confirm{border:1px solid var(--brand);background:linear-gradient(135deg,var(--brand),var(--brand-2));color:#fff}
+  .logout-confirm:hover{filter:brightness(1.04)}
   body[data-page="ask"] #view-app,body[data-page="remember"] #view-app{grid-template-columns:minmax(0,1fr)}
   body[data-page="ask"] aside,body[data-page="remember"] aside{display:none}
   body[data-page="upload"] #view-app,body[data-page="youtube"] #view-app{grid-template-columns:minmax(0,640px);justify-content:center}
@@ -691,7 +711,7 @@
     <div class="profile" id="profile" hidden>
       <div class="avatar" id="profile-avatar">S</div>
       <div class="who"><b id="profile-name"></b><span id="profile-email"></span></div>
-      <button type="button" class="quiet" onclick="logout()">Log out</button>
+      <button type="button" class="quiet" onclick="askLogout()">Log out</button>
     </div>
   </div>
 </header>
@@ -702,6 +722,18 @@
     <div style="min-width:0"><div class="name" id="upload-name"></div>
     <div class="stage" id="upload-stage"></div></div></div>
   <div class="upload-bar"><i></i></div>
+</div>
+
+
+<div class="logout-backdrop" id="logout-backdrop" hidden onclick="if(event.target===this)closeLogout()">
+  <div class="logout-card" role="dialog" aria-modal="true" aria-labelledby="logout-title">
+    <h2 id="logout-title">Log out of StudyMate?</h2>
+    <p>Your chats are saved. You can sign back in anytime.</p>
+    <div class="logout-actions">
+      <button type="button" class="logout-cancel" id="logout-cancel" onclick="closeLogout()">Stay</button>
+      <button type="button" class="logout-confirm" onclick="confirmLogout()">Log out</button>
+    </div>
+  </div>
 </div>
 
 <nav class="corner-nav" aria-label="Features">
@@ -1981,6 +2013,24 @@ function enterApp(user){
   requestAnimationFrame(() =>
     document.querySelectorAll('.tabs, .modes').forEach(moveGlider));
 }
+function askLogout(){
+  const box = $('logout-backdrop');
+  box.hidden = false;
+  requestAnimationFrame(() => box.classList.add('show'));
+  setTimeout(() => $('logout-cancel').focus(), 60);
+}
+function closeLogout(){
+  const box = $('logout-backdrop');
+  box.classList.remove('show');
+  setTimeout(() => { box.hidden = true; }, 280);
+}
+async function confirmLogout(){
+  closeLogout();
+  await logout();
+}
+document.addEventListener('keydown', (e) => {
+  if(e.key === 'Escape' && !$('logout-backdrop').hidden) closeLogout();
+});
 async function logout(){
   try{ await api('/auth/logout', {}); }catch(e){ /* already logged out */ }
   $('chat').innerHTML = '';
