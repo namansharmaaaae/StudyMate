@@ -31,6 +31,21 @@ SESSION_COOKIE = "studymate_session"
 SESSION_TTL_SECONDS = 30 * 24 * 3600  # 30 days
 _PBKDF2_ITERATIONS = 200_000
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+# Strong password: 8+ chars with lowercase, UPPERCASE, a number and a
+# special character. Applied when a password is SET (register/reset),
+# never at login, so existing passwords keep working.
+PASSWORD_RE = re.compile(
+    r"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$")
+PASSWORD_RULE = ("Password must be at least 8 characters and include "
+                 "an uppercase letter, a lowercase letter, a number "
+                 "and a special character (like @, # or !).")
+
+
+def validate_password(password: str) -> None:
+    if len(password or "") > 256:
+        raise AuthError("Password is too long.")
+    if not PASSWORD_RE.match(password or ""):
+        raise AuthError(PASSWORD_RULE)
 
 GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -74,10 +89,7 @@ def validate_credentials(email: str, password: str, name: str = "") -> tuple[str
     name = (name or "").strip()
     if not _EMAIL_RE.match(email) or len(email) > 254:
         raise AuthError("Enter a valid email address.")
-    if len(password or "") < 8:
-        raise AuthError("Password must be at least 8 characters.")
-    if len(password) > 256:
-        raise AuthError("Password is too long.")
+    validate_password(password)
     if len(name) > 80:
         raise AuthError("Name is too long.")
     return email, name
@@ -271,8 +283,7 @@ class AuthDB:
                                    new_password)
 
     def reset_password(self, token: str, new_password: str) -> bool:
-        if len(new_password or "") < 8:
-            raise AuthError("Password must be at least 8 characters.")
+        validate_password(new_password)
         self.db.execute(
             "CREATE TABLE IF NOT EXISTS password_resets ("
             "token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL,"

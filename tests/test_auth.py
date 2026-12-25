@@ -69,7 +69,7 @@ class TestAuthAndIsolation(unittest.TestCase):
     def client(self):
         return Client(self.port)
 
-    def register(self, client, email, password="password123", name=""):
+    def register(self, client, email, password="Password123!", name=""):
         return client.request("POST", "/auth/register",
                               {"email": email, "password": password,
                                "name": name})
@@ -110,7 +110,7 @@ class TestAuthAndIsolation(unittest.TestCase):
         secure = self.client()
         _, _, set_cookie = secure.request(
             "POST", "/auth/login",
-            {"email": "alice@example.com", "password": "password123"},
+            {"email": "alice@example.com", "password": "Password123!"},
             headers={"X-Forwarded-Proto": "https"})
         self.assertIn("Secure", set_cookie)
 
@@ -122,7 +122,7 @@ class TestAuthAndIsolation(unittest.TestCase):
         # Logging back in restores the same account.
         status, data, _ = user.request(
             "POST", "/auth/login",
-            {"email": "alice@example.com", "password": "password123"})
+            {"email": "alice@example.com", "password": "Password123!"})
         self.assertEqual(status, 200)
         status, _, _ = user.request("GET", "/api/stats")
         self.assertEqual(status, 200)
@@ -143,7 +143,7 @@ class TestAuthAndIsolation(unittest.TestCase):
         # Unknown email gets the identical generic error.
         status, data, _ = self.client().request(
             "POST", "/auth/login",
-            {"email": "nobody@example.com", "password": "password123"})
+            {"email": "nobody@example.com", "password": "Password123!"})
         self.assertEqual(status, 401)
         self.assertEqual(data["error"], "Invalid email or password.")
 
@@ -207,7 +207,7 @@ class TestAuthAndIsolation(unittest.TestCase):
         alice.request("POST", "/auth/logout", {})
         alice.request("POST", "/auth/login",
                       {"email": "iso-alice@example.com",
-                       "password": "password123"})
+                       "password": "Password123!"})
         _, data, _ = alice.request("GET", "/api/stats")
         self.assertEqual([d["name"] for d in data["documents"]],
                          ["biology.txt"])

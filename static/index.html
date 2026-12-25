@@ -798,6 +798,7 @@
     .code-input{font-size:28px !important}
   }
 
+  .pw-hint{display:block;margin-top:6px;font-size:12.5px;color:#a89d8c;line-height:1.45}
 </style>
 </head>
 <body class="auth-page">
@@ -895,6 +896,7 @@
           <input id="auth-password" type="password" required minlength="8"
                  autocomplete="current-password"
                  placeholder="At least 8 characters">
+          <small class="pw-hint" id="pw-hint" hidden>8+ characters with uppercase, lowercase, a number and a special character (@ # !)</small>
         </label>
         <button class="auth-submit" id="auth-submit" type="submit">Log in</button>
         <button type="button" class="quiet" id="auth-forgot"
@@ -920,7 +922,8 @@
           <input id="newpass-email" type="email" readonly></label>
         <label class="field"><span>New password</span>
           <input id="auth-new-password" type="password" minlength="8"
-                 autocomplete="new-password" placeholder="At least 8 characters"></label>
+                 autocomplete="new-password" placeholder="At least 8 characters">
+          <small class="pw-hint">8+ characters with uppercase, lowercase, a number and a special character (@ # !)</small></label>
         <label class="field"><span>Confirm new password</span>
           <input id="auth-confirm-password" type="password" minlength="8"
                  autocomplete="new-password" placeholder="Type it again"></label>
@@ -2043,6 +2046,7 @@ function setAuthMode(mode){
     : mode === 'login' ? 'Log in' : 'Create account';
   $('auth-password').autocomplete =
     mode === 'login' ? 'current-password' : 'new-password';
+  $('pw-hint').hidden = mode === 'login';
   $('google-block').hidden = resetting || !googleEnabled;
   $('auth-divider').hidden = resetting || !googleEnabled;
   if(!resetting && $('auth-step-code')){
@@ -2067,6 +2071,16 @@ function showPopup(message, ok){
   box.classList.add('show');
   clearTimeout(popupTimer);
   popupTimer = setTimeout(() => box.classList.remove('show'), 4200);
+}
+
+const PASSWORD_RE = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
+function passwordProblem(pw){
+  if(pw.length < 8) return 'Password must be at least 8 characters.';
+  if(!/[a-z]/.test(pw)) return 'Password needs a lowercase letter (a-z).';
+  if(!/[A-Z]/.test(pw)) return 'Password needs an uppercase letter (A-Z).';
+  if(!/\d/.test(pw)) return 'Password needs a number (0-9).';
+  if(!/[^A-Za-z0-9]/.test(pw)) return 'Password needs a special character, like @, # or !';
+  return '';
 }
 let resetEmail = '';
 function showAuthStep(step){
@@ -2162,8 +2176,9 @@ async function verifyCode(){
 async function setNewPassword(){
   const password = $('auth-new-password').value;
   const confirm = $('auth-confirm-password').value;
-  if(password.length < 8){
-    showPopup('Password must be at least 8 characters.');
+  const problem = passwordProblem(password);
+  if(problem){
+    showPopup(problem);
     $('auth-new-password').focus();
     return;
   }
@@ -2217,6 +2232,10 @@ function showAuth(message){
 }
 async function submitAuth(e){
   e.preventDefault();
+  if(authMode !== 'login'){
+    const problem = passwordProblem($('auth-password').value);
+    if(problem){ showPopup(problem); $('auth-password').focus(); return; }
+  }
   const btn = $('auth-submit');
   btn.disabled = true;
   showAuthError('');
