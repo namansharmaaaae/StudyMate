@@ -1159,7 +1159,7 @@ async function api(path, body){
     showAuth('Your session ended. Please log in again.');
     throw new Error('Please log in first.');
   }
-  if(!r.ok) throw new Error(data.error || 'Something went wrong');
+  if(!r.ok) throw new Error(data.error || data.message || 'Something went wrong');
   return data;
 }
 
