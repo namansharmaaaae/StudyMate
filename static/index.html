@@ -1404,7 +1404,23 @@
         <button type="button" class="quiet" id="auth-forgot"
                 style="margin-top:10px"
                 onclick="forgotPassword()">Forgot password?</button>
+        <button type="button" class="quiet" id="auth-otp-login"
+                style="margin-top:2px"
+                onclick="requestLoginCode()">Log in with email code</button>
       </form>
+      <div id="auth-step-login-code" class="auth-step" hidden>
+        <p class="step-note">We sent a 6-digit login code to
+          <b id="login-code-email"></b>. Enter it to log in —
+          no password needed.</p>
+        <label class="field"><span>6-digit code</span>
+          <input id="login-otp" class="code-input" inputmode="numeric"
+                 autocomplete="one-time-code" maxlength="6"
+                 placeholder="------"></label>
+        <button type="button" class="auth-submit" id="login-code-btn"
+                onclick="verifyLoginCode()">Log in</button>
+        <button type="button" class="auth-back"
+                onclick="backToLogin()">← Back to log in</button>
+      </div>
       <div id="auth-step-code" class="auth-step" hidden>
         <p class="step-note">We sent a 6-digit code to <b id="code-email"></b>.
           Enter it here to verify it's you.</p>
@@ -2746,6 +2762,7 @@ function setAuthMode(mode){
   $('auth-email-field').hidden = resetting;
   $('auth-email').required = !resetting;
   $('auth-forgot').hidden = mode !== 'login';
+  $('auth-otp-login').hidden = mode !== 'login';
   $('auth-password-label').textContent =
     resetting ? 'New password' : 'Password';
   $('auth-title').textContent = resetting ? 'Set a new password'
@@ -2762,6 +2779,7 @@ function setAuthMode(mode){
     $('auth-form').hidden = false;
     $('auth-step-code').hidden = true;
     $('auth-step-newpass').hidden = true;
+    $('auth-step-login-code').hidden = true;
     $('auth-lede').hidden = false;
   }
   showAuthError('');
@@ -2806,17 +2824,18 @@ function togglePassword(btn){
 
 let resetEmail = '';
 function showAuthStep(step){
-  // step: 'login' | 'code' | 'newpass' — one clean screen at a time.
+  // step: 'login' | 'code' | 'newpass' | 'logincode'
   const login = step === 'login';
   $('auth-form').hidden = !login;
   $('auth-tabs').hidden = !login;
   $('auth-step-code').hidden = step !== 'code';
   $('auth-step-newpass').hidden = step !== 'newpass';
+  $('auth-step-login-code').hidden = step !== 'logincode';
   $('google-block').hidden = !login || !googleEnabled;
   $('github-block').hidden = !login || !githubEnabled;
   $('auth-divider').hidden = !login || !googleEnabled;
   $('auth-title').textContent =
-    step === 'code' ? 'Check your email'
+    step === 'code' || step === 'logincode' ? 'Check your email'
     : step === 'newpass' ? 'Set a new password'
     : authMode === 'register' ? 'Create your account' : 'Welcome back';
   $('auth-lede').hidden = !login;
@@ -2861,6 +2880,66 @@ async function forgotPassword(){
   }finally{
     btn.disabled = false;
     btn.textContent = oldText;
+  }
+}
+let loginCodeEmail = '';
+async function requestLoginCode(){
+  const email = $('auth-email').value.trim();
+  if(!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){
+    showPopup('Enter your email first, then tap Log in with email code.');
+    $('auth-email').focus();
+    return;
+  }
+  if(turnstileSiteKey && !turnstileToken){
+    showPopup('Complete the captcha check first.');
+    return;
+  }
+  const btn = $('auth-otp-login');
+  btn.disabled = true;
+  const oldText = btn.textContent;
+  btn.textContent = 'Sending code…';
+  try{
+    const data = await api('/auth/login-otp/request',
+      {email, turnstile_token: turnstileToken});
+    resetTurnstile();
+    if(!data.ok) throw new Error(data.message || 'Could not send the code.');
+    loginCodeEmail = email;
+    $('login-code-email').textContent = email;
+    $('login-otp').value = '';
+    showAuthStep('logincode');
+    setTimeout(() => $('login-otp').focus(), 350);
+  }catch(err){
+    resetTurnstile();
+    showPopup(err.message || 'Could not send the code. Try again.');
+  }finally{
+    btn.disabled = false;
+    btn.textContent = oldText;
+  }
+}
+async function verifyLoginCode(){
+  const code = $('login-otp').value.trim();
+  if(!/^\d{6}$/.test(code)){
+    showPopup('Enter the 6-digit code from your email.');
+    $('login-otp').focus();
+    return;
+  }
+  const btn = $('login-code-btn');
+  btn.disabled = true;
+  btn.textContent = 'Logging in…';
+  try{
+    const data = await api('/auth/login-otp/verify',
+      {email: loginCodeEmail, code});
+    if(!data.user) throw new Error(data.message || 'That code is wrong.');
+    enterApp(data.user);
+  }catch(err){
+    showPopup(err.message);
+    const input = $('login-otp');
+    input.classList.remove('shake'); void input.offsetWidth;
+    input.classList.add('shake');
+    input.select();
+  }finally{
+    btn.disabled = false;
+    btn.textContent = 'Log in';
   }
 }
 async function verifyCode(){

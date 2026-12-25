@@ -352,6 +352,55 @@ class AuthDB:
              time.time() + 600))
         return code
 
+    def _login_otp_table(self) -> None:
+        self.db.execute(
+            "CREATE TABLE IF NOT EXISTS login_otps ("
+            "token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL,"
+            " expires_at DOUBLE PRECISION NOT NULL)" if self.db.pg else
+            "CREATE TABLE IF NOT EXISTS login_otps ("
+            "token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL,"
+            " expires_at REAL NOT NULL)")
+
+    def create_login_otp(self, email: str) -> str | None:
+        """6-digit email login code, 10-minute expiry. Separate table
+        from password resets so a login code can never reset a
+        password, or the other way round."""
+        email = (email or "").strip().lower()
+        rows = self.db.execute(
+            "SELECT id FROM users WHERE email = ?", (email,))
+        if not rows:
+            return None
+        code = f"{secrets.randbelow(1000000):06d}"
+        self._login_otp_table()
+        self.db.execute(
+            "DELETE FROM login_otps WHERE user_id = ?", (rows[0]["id"],))
+        self.db.execute(
+            "INSERT INTO login_otps (token_hash, user_id, expires_at)"
+            " VALUES (?, ?, ?)",
+            (_token_hash("login:" + email + ":" + code), rows[0]["id"],
+             time.time() + 600))
+        return code
+
+    def login_with_otp(self, email: str, code: str) -> dict | None:
+        email = (email or "").strip().lower()
+        code = (code or "").strip()
+        if not email or not code:
+            return None
+        self._login_otp_table()
+        token = _token_hash("login:" + email + ":" + code)
+        rows = self.db.execute(
+            "SELECT user_id FROM login_otps"
+            " WHERE token_hash = ? AND expires_at > ?",
+            (token, time.time()))
+        if not rows:
+            return None
+        self.db.execute(
+            "DELETE FROM login_otps WHERE token_hash = ?", (token,))
+        user = (self.db.execute(
+            "SELECT * FROM users WHERE id = ?", (rows[0]["user_id"],))
+            or [None])[0]
+        return self._public(user) if user else None
+
     def reset_with_otp(self, email: str, code: str,
                        new_password: str) -> bool:
         email = (email or "").strip().lower()

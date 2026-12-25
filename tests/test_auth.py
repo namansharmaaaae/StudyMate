@@ -116,6 +116,35 @@ class TestAuthAndIsolation(unittest.TestCase):
             "name": "X", "college": "Y", "course": "Z", "year": "1"})
         self.assertEqual(status, 401)
 
+    def test_email_otp_login(self):
+        user = self.client()
+        status, _, _ = self.register(user, "otp@example.com", name="Otp")
+        self.assertEqual(status, 201)
+        code = app.auth_db.create_login_otp("otp@example.com")
+        self.assertRegex(code, r"^\d{6}$")
+        # A login code must never work as a password-reset code.
+        self.assertFalse(app.auth_db.reset_with_otp(
+            "otp@example.com", code, "NewPassword123!"))
+        fresh = self.client()
+        wrong = "000000" if code != "000000" else "111111"
+        status, data, _ = fresh.request(
+            "POST", "/auth/login-otp/verify",
+            {"email": "otp@example.com", "code": wrong})
+        self.assertEqual(status, 400)
+        status, data, _ = fresh.request(
+            "POST", "/auth/login-otp/verify",
+            {"email": "otp@example.com", "code": code})
+        self.assertEqual(status, 200)
+        self.assertEqual(data["user"]["email"], "otp@example.com")
+        status, data, _ = fresh.request("GET", "/auth/me")
+        self.assertEqual(status, 200)
+        # Codes are single-use.
+        status, _, _ = self.client().request(
+            "POST", "/auth/login-otp/verify",
+            {"email": "otp@example.com", "code": code})
+        self.assertEqual(status, 400)
+        self.assertIsNone(app.auth_db.create_login_otp("nobody@example.com"))
+
     def test_turnstile_inert_without_secret(self):
         self.assertTrue(app._verify_turnstile(""))
         status, data, _ = self.client().request("GET", "/auth/config")

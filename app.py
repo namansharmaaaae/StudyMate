@@ -170,7 +170,7 @@ def _run_upload_job(job_id: str, user_id: int, name: str, body: dict) -> None:
                         "error": str(exc)}
 
 
-def _send_otp_email(email: str, code: str) -> bool:
+def _send_otp_email(email: str, code: str, purpose: str = "reset") -> bool:
     """Brevo HTTP API (Render free blocks SMTP ports)."""
     import urllib.request
     key = os.environ.get("BREVO_API_KEY", "")
@@ -182,8 +182,11 @@ def _send_otp_email(email: str, code: str) -> bool:
                                            "studymate@localhost"),
                    "name": "StudyMate"},
         "to": [{"email": email}],
-        "subject": f"{code} is your StudyMate reset code",
-        "textContent": (f"Your StudyMate password reset code is {code}.\n"
+        "subject": f"{code} is your StudyMate "
+                   f"{'login' if purpose == 'login' else 'reset'} code",
+        "textContent": (f"Your StudyMate "
+                        f"{'login' if purpose == 'login' else 'password reset'} "
+                        f"code is {code}.\n"
                         "It expires in 10 minutes. If you did not ask "
                         "for this, ignore this email."),
     }).encode()
@@ -713,6 +716,53 @@ class Handler(BaseHTTPRequestHandler):
                     body.get("college", ""), body.get("course", ""),
                     body.get("year", ""))
                 return self._send_json({"user": updated})
+            if self.path == "/auth/login-otp/request":
+                email = (body.get("email", "") or "").strip().lower()
+                if not email:
+                    return self._send_json({
+                        "ok": False, "code": "no_email",
+                        "message": "Enter your email first, then tap "
+                                   "Log in with email code."}, 400)
+                if not _verify_turnstile(
+                        body.get("turnstile_token", ""),
+                        self.client_address[0]):
+                    return self._send_json(
+                        {"error": "Captcha check failed. "
+                                  "Please try again."}, 400)
+                if _rate_limited(f"login-otp:{email}", 3):
+                    return self._send_json(
+                        {"error": "Too many requests. Try again later."}, 429)
+                if not auth_db.user_exists(email):
+                    return self._send_json({
+                        "ok": False, "code": "no_account",
+                        "message": "This email doesn't have an account. "
+                                   "Check the email or create an account."},
+                        404)
+                if not os.environ.get("BREVO_API_KEY"):
+                    return self._send_json({
+                        "ok": False,
+                        "message": "Email codes are not set up yet."})
+                code = auth_db.create_login_otp(email)
+                if code:
+                    threading.Thread(
+                        target=_send_otp_email,
+                        args=(email, code, "login"), daemon=True).start()
+                return self._send_json({
+                    "ok": True,
+                    "message": "A 6-digit login code is on its way "
+                               "to your email."})
+            if self.path == "/auth/login-otp/verify":
+                email = (body.get("email", "") or "").strip().lower()
+                if _rate_limited(f"login-otp-verify:{email}", 10):
+                    return self._send_json(
+                        {"error": "Too many attempts. Try again later."}, 429)
+                user = auth_db.login_with_otp(email, body.get("code", ""))
+                if user is None:
+                    return self._send_json(
+                        {"ok": False,
+                         "message": "That code is wrong or expired. "
+                                    "Check your email and try again."}, 400)
+                return self._login_response(user)
             if self.path == "/auth/forgot":
                 email = (body.get("email", "") or "").strip().lower()
                 if not email:
