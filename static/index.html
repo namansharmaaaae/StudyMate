@@ -1226,6 +1226,17 @@
     font-size:15px;cursor:pointer;padding:8px 4px}
   @media(min-width:641px){
     .install-bar{left:auto;right:20px;width:360px;bottom:20px}}
+  /* Installed app: keep the header below the notch/status bar */
+  header{padding-top:env(safe-area-inset-top,0px)}
+  body:not(.auth-page){
+    padding-top:calc(70px + env(safe-area-inset-top,0px))}
+  @media(max-width:640px){
+    body:not(.auth-page){
+      padding-top:calc(58px + env(safe-area-inset-top,0px))}
+    body[data-page="ask"]:not(.auth-page){padding-top:0}
+    body[data-page="ask"] main{
+      padding-top:calc(68px + env(safe-area-inset-top,0px))}
+  }
 </style>
 </head>
 <body class="auth-page">
