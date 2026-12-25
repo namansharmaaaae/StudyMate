@@ -438,6 +438,17 @@ class StudyAssistant:
                                  mode=mode, lang=lang,
                                  source_id=source_id, on_token=on_token,
                                  user_name=user_name)
+        if self._route == "small" and result.get("mode") in (
+                "empty", "no-match"):
+            # Small model failed (e.g. retired on the free tier):
+            # retry once on the big model instead of a dead end.
+            guardrails.METRICS.incr("model.small_retry_big")
+            self._route = "big"
+            result = self._ask_inner(question, top_k=top_k,
+                                     history=history, mode=mode,
+                                     lang=lang, source_id=source_id,
+                                     on_token=on_token,
+                                     user_name=user_name)
         answer, redactions = guardrails.redact(result.get("answer", ""))
         if redactions:
             guardrails.METRICS.incr("pii.redacted", redactions)
@@ -838,7 +849,7 @@ class StudyAssistant:
         ]
         key_name, url, default_model = next(
             p for p in providers if os.environ.get(p[0]))
-        small_models = {"GROQ_API_KEY": "llama-3.1-8b-instant",
+        small_models = {"GROQ_API_KEY": "openai/gpt-oss-20b",
                         "XAI_API_KEY": "grok-3-mini",
                         "OPENAI_API_KEY": "gpt-4o-mini"}
         routed = default_model

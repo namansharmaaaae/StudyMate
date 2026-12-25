@@ -60,7 +60,9 @@ JAILBREAK_ANSWER = (
 )
 
 _IDENTITY_RE = re.compile(
-    r"\b(who are you|what are you|your name|tum kaun|aap kaun|"
+    r"\b(who are you|what are you|which ai|what ai|ai (are|r) (you|u)|"
+    r"(you|u) (are|r) (which|what) ai|your name|tum kaun|tum kon|"
+    r"aap kaun|kaun ho tum|kon ho tum|"
     r"who made you|who created you|kisne banaya|what model|which model|"
     r"are you (chatgpt|gpt|llama|gemini|grok|an ai|a bot|human)|"
     r"how old are you|your age|tumhari umar|tumhari age|"
