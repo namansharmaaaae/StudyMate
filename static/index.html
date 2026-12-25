@@ -1191,7 +1191,7 @@
   #turnstile-box{display:flex;justify-content:center;margin:4px 0 14px}
   #turnstile-box:empty{display:none}
   /* New chat lives with the composer at the footer, not the toolbar */
-  .composer-actions{display:flex;justify-content:flex-start;
+  .composer-actions{display:flex;justify-content:flex-start;gap:8px;
     margin:0 2px 8px}
   .new-chat-btn{
     border:1px solid var(--border-strong);background:var(--surface);
@@ -1587,7 +1587,6 @@
           <button type="button" data-mode="exam">Exam answer</button>
           <button type="button" data-mode="oneliner">One-liner</button>
         </div>
-        <button type="button" class="opt-btn" onclick="shareChat()">Share</button>
         <button type="button" class="opt-btn" aria-expanded="false" onclick="this.setAttribute('aria-expanded', document.getElementById('tab-chat').classList.toggle('show-opts'))">Options</button>
       </div>
       <div class="doc-strip" id="doc-strip" aria-label="Your uploaded notes"></div>
@@ -1629,6 +1628,7 @@
       </div>
       <div class="composer-actions">
         <button type="button" class="new-chat-btn" onclick="newChat()">+ New chat</button>
+        <button type="button" class="new-chat-btn" onclick="shareChat()">Share chat</button>
       </div>
       <form class="composer" onsubmit="ask(event)">
         <button type="button" class="mic" onclick="$('file').click()"
