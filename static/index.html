@@ -543,6 +543,15 @@
     border-radius:10px}
   .auth-error.show{display:block}
   .auth-error.ok{color:var(--ok);background:var(--ok-bg);border-color:var(--ok)}
+
+  .pw-wrap{position:relative;display:block}
+  .pw-wrap input{width:100%;padding-right:44px}
+  .pw-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);
+    width:34px;height:34px;display:grid;place-items:center;border:0;
+    background:none;color:var(--muted);cursor:pointer;border-radius:8px}
+  .pw-eye:hover{color:var(--text)}
+  .pw-eye svg{width:19px;height:19px}
+  .pw-eye.on{color:var(--accent,#e8a44c)}
   .google-btn{display:flex;align-items:center;justify-content:center;gap:10px;
     width:100%;padding:11px;border-radius:11px;font-size:15px;font-weight:550;
     color:var(--text);background:var(--surface);
@@ -911,9 +920,9 @@
         </label>
         <label class="field">
           <span id="auth-password-label">Password</span>
-          <input id="auth-password" type="password" required minlength="8"
+          <span class="pw-wrap"><input id="auth-password" type="password" required minlength="8"
                  autocomplete="current-password"
-                 placeholder="At least 8 characters">
+                 placeholder="At least 8 characters"><button type="button" class="pw-eye" tabindex="-1" aria-label="Show password" onclick="togglePassword(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button></span>
           <small class="pw-hint" id="pw-hint" hidden>8-20 characters with uppercase, lowercase, a number and a special character (@ # !)</small>
         </label>
         <button class="auth-submit" id="auth-submit" type="submit">Log in</button>
@@ -939,12 +948,12 @@
         <label class="field"><span>Email</span>
           <input id="newpass-email" type="email" readonly></label>
         <label class="field"><span>New password</span>
-          <input id="auth-new-password" type="password" minlength="8" maxlength="20"
-                 autocomplete="new-password" placeholder="At least 8 characters">
+          <span class="pw-wrap"><input id="auth-new-password" type="password" minlength="8" maxlength="20"
+                 autocomplete="new-password" placeholder="At least 8 characters"><button type="button" class="pw-eye" tabindex="-1" aria-label="Show password" onclick="togglePassword(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button></span>
           <small class="pw-hint">8-20 characters with uppercase, lowercase, a number and a special character (@ # !)</small></label>
         <label class="field"><span>Confirm new password</span>
-          <input id="auth-confirm-password" type="password" minlength="8" maxlength="20"
-                 autocomplete="new-password" placeholder="Type it again"></label>
+          <span class="pw-wrap"><input id="auth-confirm-password" type="password" minlength="8" maxlength="20"
+                 autocomplete="new-password" placeholder="Type it again"><button type="button" class="pw-eye" tabindex="-1" aria-label="Show password" onclick="togglePassword(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button></span></label>
         <button type="button" class="auth-submit" id="set-password-btn"
                 onclick="setNewPassword()">Set new password</button>
         <button type="button" class="auth-back" onclick="backToLogin()">← Back to log in</button>
@@ -2238,6 +2247,16 @@ function passwordProblem(pw){
   return '';
 }
 
+
+
+function togglePassword(btn){
+  const input = btn.parentElement.querySelector('input');
+  const show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  btn.classList.toggle('on', show);
+  btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+  input.focus();
+}
 
 let resetEmail = '';
 function showAuthStep(step){
