@@ -1257,6 +1257,9 @@
     body.auth-page .auth-side{
       padding-top:calc(26px + env(safe-area-inset-top,0px))}
   }
+  /* Login page always scrolls, whatever page logout came from */
+  body.auth-page{
+    height:auto;min-height:100dvh;overflow-y:auto;display:block}
 </style>
 </head>
 <body class="auth-page">
@@ -3026,10 +3029,25 @@ async function confirmClearChat(){
 function showAuth(message){
   currentUser = null;
   document.body.classList.add('auth-page');
+  /* Leave the Ask app-shell behind: its fixed-height, no-scroll body
+     must never trap the login page after logout. */
+  document.body.dataset.page = 'auth';
   $('profile').hidden = true;
   $('view-home').hidden = true;
   $('view-app').hidden = true;
   $('view-auth').hidden = false;
+  /* Always land on the plain login form, never a leftover code
+     screen with the old code still filled in. */
+  loginCodeEmail = '';
+  resetEmail = '';
+  $('login-otp').value = '';
+  $('auth-otp').value = '';
+  $('auth-password').value = '';
+  closeProfile();
+  closeChats();
+  setAuthMode('login');
+  showAuthStep('login');
+  window.scrollTo(0, 0);
   if(message) showAuthError(message);
 }
 async function submitAuth(e){

@@ -1,6 +1,6 @@
 /* StudyMate service worker: app shell cache, network-first pages.
    API and auth requests always go to the network, never cached. */
-const CACHE = 'studymate-v1';
+const CACHE = 'studymate-v2';
 const SHELL = ['/', '/manifest.json', '/icons/icon-192.png',
                '/icons/icon-512.png'];
 
