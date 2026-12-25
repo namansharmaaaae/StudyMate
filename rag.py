@@ -396,7 +396,8 @@ class StudyAssistant:
     def ask(self, question: str, top_k: int = 8,
             history: list[dict] | None = None, mode: str = "standard",
             lang: str = "original", source_id: str | None = None,
-            on_token=None, user_name: str = "") -> dict:
+            on_token=None, user_name: str = "",
+            user_profile: dict | None = None) -> dict:
         """Guardrailed entry: classify -> cache -> answer -> redact.
 
         Identity/greeting/jailbreak never reach the LLM (no bill for
@@ -420,7 +421,10 @@ class StudyAssistant:
                       "image": None}
             self._observe(label, started, cache="bypass", model=None)
             return result
+        prof = user_profile or {}
         scope = "|".join([mode, lang, source_id or "",
+                          prof.get("name", ""), prof.get("college", ""),
+                          prof.get("course", ""), prof.get("year", ""),
                           ",".join(sorted(
                               f"{d.doc_id}:{len(d.pages)}"
                               for d in self.documents.values()))])
@@ -437,7 +441,7 @@ class StudyAssistant:
         result = self._ask_inner(question, top_k=top_k, history=history,
                                  mode=mode, lang=lang,
                                  source_id=source_id, on_token=on_token,
-                                 user_name=user_name)
+                                 user_name=user_name, user_profile=user_profile)
         if self._route == "small" and result.get("mode") in (
                 "empty", "no-match"):
             # Small model failed (e.g. retired on the free tier):
@@ -448,7 +452,8 @@ class StudyAssistant:
                                      history=history, mode=mode,
                                      lang=lang, source_id=source_id,
                                      on_token=on_token,
-                                     user_name=user_name)
+                                     user_name=user_name,
+                                     user_profile=user_profile)
         answer, redactions = guardrails.redact(result.get("answer", ""))
         if redactions:
             guardrails.METRICS.incr("pii.redacted", redactions)
@@ -469,17 +474,20 @@ class StudyAssistant:
     def _ask_inner(self, question: str, top_k: int = 8,
             history: list[dict] | None = None, mode: str = "standard",
             lang: str = "original", source_id: str | None = None,
-            on_token=None, user_name: str = "") -> dict:
+            on_token=None, user_name: str = "",
+            user_profile: dict | None = None) -> dict:
         """Answer a question, optionally scoped to one source document
         (e.g. a single YouTube lecture) and translated into `lang`."""
         import translate as tr
 
         mode = mode if mode in self.ANSWER_MODES else "standard"
-        personal = self._personal_answer(question, user_name, on_token)
+        personal = self._personal_answer(
+            question, user_name, on_token, user_profile)
         if personal:
             return personal
         if not self.index:
-            general = self._general_answer(question, mode, on_token)
+            general = self._general_answer(
+                question, mode, on_token, user_profile)
             if general:
                 return general
             return {"answer": "Ask me anything — or upload notes and "
@@ -568,7 +576,8 @@ class StudyAssistant:
                         "source_id": source_id,
                         "translated": summary["translated"],
                         "rewritten_query": None}
-            general = self._general_answer(question, mode, on_token)
+            general = self._general_answer(
+                question, mode, on_token, user_profile)
             if general:
                 return general
             return {
@@ -607,8 +616,9 @@ class StudyAssistant:
                       flush=True)
                 globals()["LAST_LLM_ERROR"] = f"{type(exc).__name__}: {exc}"[:300]
                 try:
-                    answer = self._llm_answer(question, hits,
-                                              history=history, mode=mode)
+                    answer = self._llm_answer(
+                        question, hits, history=history, mode=mode,
+                        user_profile=user_profile)
                     answer_mode = "llm"
                     if on_token and answer:
                         on_token(answer)
@@ -709,7 +719,33 @@ class StudyAssistant:
         "oneliner": "Answer in exactly one sentence.",
     }
 
-    def _general_answer(self, question, mode="standard", on_token=None):
+    @staticmethod
+    def _profile_context(profile) -> str:
+        """Student profile -> one instruction line for the LLM."""
+        if not profile:
+            return ""
+        bits = []
+        if profile.get("name"):
+            bits.append(f"their name is {profile['name']}")
+        if profile.get("course"):
+            bits.append(f"they study {profile['course']}")
+        year = {"1": "1st year", "2": "2nd year", "3": "3rd year",
+                "4": "4th year", "PG": "postgraduate"}.get(
+                    str(profile.get("year") or ""))
+        if year:
+            bits.append(f"they are in {year}")
+        if profile.get("college"):
+            bits.append(f"at {profile['college']}")
+        if not bits:
+            return ""
+        return (" About this student: " + ", ".join(bits) + ". "
+                "Tailor examples and depth to their course and year "
+                "when it helps, and use their name occasionally, "
+                "not in every answer. Do not recite their profile "
+                "unless they ask about it.")
+
+    def _general_answer(self, question, mode="standard", on_token=None,
+                        user_profile=None):
         """No notes needed: answer from general knowledge + a photo."""
         class _C:  # minimal chunk-like for _llm_answer context
             citation = "general knowledge"
@@ -721,7 +757,8 @@ class StudyAssistant:
                 "knowledge, beautifully and precisely, like a great "
                 "teacher. Do NOT mention notes, PDFs, or that "
                 "anything is missing — just give the answer.)",
-                [(_C(), 0.0, {})], mode=mode, on_token=on_token)
+                [(_C(), 0.0, {})], mode=mode, on_token=on_token,
+                user_profile=user_profile)
         except Exception as exc:
             globals()["LAST_LLM_ERROR"] = f"{type(exc).__name__}: {exc}"[:300]
             return None
@@ -729,22 +766,52 @@ class StudyAssistant:
                 "confidence": None, "answer_mode": mode,
                 "image": self._topic_image(question)}
 
-    def _personal_answer(self, question, user_name, on_token):
+    def _personal_answer(self, question, user_name, on_token,
+                         user_profile=None):
         q = question.lower()
-        if not user_name:
-            return None
-        if any(p in q for p in ("my name", "mera naam", "who am i",
-                                "main kaun", "me kaun")):
-            answer = (f"Your name is {user_name}. You're logged in "
-                      f"to StudyMate as {user_name}, so I remember "
+        profile = user_profile or {}
+        name = user_name or profile.get("name") or ""
+        answer = None
+        if name and any(p in q for p in (
+                "my name", "mera naam", "who am i",
+                "main kaun", "me kaun")):
+            answer = (f"Your name is {name}. You're logged in "
+                      f"to StudyMate as {name}, so I remember "
                       "you across chats.")
-            if on_token:
-                for word in answer.split(" "):
-                    on_token(word + " ")
-            return {"answer": answer, "citations": [],
-                    "mode": "personal", "confidence": None,
-                    "answer_mode": "standard", "image": None}
-        return None
+        elif any(p in q for p in (
+                "my college", "mera college", "which college",
+                "my course", "mera course", "what do i study",
+                "my year", "which year am i", "my profile",
+                "mere baare me", "about me")):
+            bits = []
+            if name:
+                bits.append(f"you're {name}")
+            if profile.get("course"):
+                bits.append(f"studying {profile['course']}")
+            year = {"1": "1st year", "2": "2nd year", "3": "3rd year",
+                    "4": "4th year", "PG": "postgraduate"}.get(
+                        str(profile.get("year") or ""))
+            if year:
+                bits.append(f"in {year}")
+            if profile.get("college"):
+                bits.append(f"at {profile['college']}")
+            if len(bits) > 1:
+                answer = ("From your StudyMate profile: "
+                          + ", ".join(bits) + ". I use this to tailor "
+                          "examples and depth to your course and year.")
+            else:
+                answer = ("Your profile isn't filled in yet, so I "
+                          "only know your name. Tap your avatar at "
+                          "the top and fill in your college, course "
+                          "and year — then I'll tailor answers to you.")
+        if answer is None:
+            return None
+        if on_token:
+            for word in answer.split(" "):
+                on_token(word + " ")
+        return {"answer": answer, "citations": [],
+                "mode": "personal", "confidence": None,
+                "answer_mode": "standard", "image": None}
 
     @staticmethod
     def _topic_image(question: str):
@@ -789,7 +856,7 @@ class StudyAssistant:
             pass
         return None
 
-    def _llm_answer(self, question: str, hits, history=None, mode: str = "standard", on_token=None) -> str:
+    def _llm_answer(self, question: str, hits, history=None, mode: str = "standard", on_token=None, user_profile=None) -> str:
         context = "\n\n".join(f"[{c.citation}]\n{c.text}" for c, _, _d in hits)
         messages = [
             {"role": "system",
@@ -809,7 +876,8 @@ class StudyAssistant:
                         "are shown separately below it. Format beautifully: "
                         "short paragraphs, **bold** key terms, and "
                         "simple - bullet lists where they help. "
-                        + self.MODE_INSTRUCTIONS.get(mode, "")},
+                        + self.MODE_INSTRUCTIONS.get(mode, "")
+                        + self._profile_context(user_profile)},
         ]
         for turn in (history or [])[-6:]:
             if turn.get("role") in ("user", "assistant") and turn.get("content"):

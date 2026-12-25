@@ -926,6 +926,7 @@ class Handler(BaseHTTPRequestHandler):
         if stream:
             return self._ask_stream(body, workspace, question, history)
         result = workspace.assistant.ask(question, history=history, user_name=(self._current_user() or {}).get('name',''),
+                                       user_profile=self._current_user(),
             mode=body.get("mode", "standard"),
             lang=body.get("lang", "original"),
             source_id=body.get("source_id") or None)
@@ -951,6 +952,7 @@ class Handler(BaseHTTPRequestHandler):
             send("token", {"text": text})
         try:
             result = workspace.assistant.ask(question, history=history, user_name=(self._current_user() or {}).get('name',''),
+                                       user_profile=self._current_user(),
                 mode=body.get("mode", "standard"),
                 lang=body.get("lang", "original"),
                 source_id=body.get("source_id") or None,

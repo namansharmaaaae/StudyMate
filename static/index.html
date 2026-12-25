@@ -1257,6 +1257,10 @@
     body.auth-page .auth-side{
       padding-top:calc(26px + env(safe-area-inset-top,0px))}
   }
+  .profile-open{display:flex;align-items:center;gap:9px;background:none;
+    border:0;padding:4px 6px;margin:-4px -6px;border-radius:12px;
+    cursor:pointer;color:inherit;font:inherit;text-align:left}
+  .profile-open:hover{background:color-mix(in srgb,var(--text) 6%,transparent)}
   /* Login page always scrolls, whatever page logout came from */
   body.auth-page{
     height:auto;min-height:100dvh;overflow-y:auto;display:block}
@@ -1273,8 +1277,11 @@
     <div class="spacer"></div>
     <button type="button" class="theme-btn top" id="theme-btn" onclick="toggleTheme()" title="Day / night">🌙</button>
     <div class="profile" id="profile" hidden>
-      <div class="avatar" id="profile-avatar">S</div>
-      <div class="who"><b id="profile-name"></b><span id="profile-email"></span></div>
+      <button type="button" class="profile-open" onclick="openProfile()"
+              title="Your profile">
+        <span class="avatar" id="profile-avatar">S</span>
+        <span class="who"><b id="profile-name"></b><span id="profile-email"></span></span>
+      </button>
       <button type="button" class="quiet" onclick="askLogout()">Log out</button>
     </div>
   </div>
@@ -3114,6 +3121,16 @@ function enterApp(user){
     box.hidden = false;
     requestAnimationFrame(() => box.classList.add('show'));
   }
+}
+function openProfile(){
+  if(!currentUser) return;
+  $('pf-name').value = currentUser.name || '';
+  $('pf-college').value = currentUser.college || '';
+  $('pf-course').value = currentUser.course || '';
+  $('pf-year').value = currentUser.year || '';
+  const box = $('profile-backdrop');
+  box.hidden = false;
+  requestAnimationFrame(() => box.classList.add('show'));
 }
 function closeProfile(){
   const box = $('profile-backdrop');
