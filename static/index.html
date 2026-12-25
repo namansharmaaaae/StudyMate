@@ -879,6 +879,38 @@
     background:color-mix(in srgb,var(--surface-2) 82%,transparent)}
   .answer-img img{border-radius:20px;
     box-shadow:0 24px 54px -22px rgba(28,25,19,.4)}
+
+  /* osmo-details-pass: page transitions + micro-interactions */
+  ::view-transition-old(root){animation:vtOut .28s var(--ease) both}
+  ::view-transition-new(root){animation:vtIn .42s var(--ease) both}
+  @keyframes vtOut{to{opacity:0;transform:translateY(-10px) scale(.995)}}
+  @keyframes vtIn{from{opacity:0;transform:translateY(14px) scale(.995)}}
+  main.page-in{animation:vtIn .42s var(--ease) both}
+  .hero h1 .w{display:inline-block;overflow:hidden;vertical-align:bottom}
+  .hero h1 .w>span{display:inline-block;transform:translateY(110%);
+    animation:wordUp .8s var(--ease) both}
+  @keyframes wordUp{to{transform:none}}
+  .feature{opacity:0;transform:translateY(18px)}
+  .feature.revealed{opacity:1;transform:none;
+    transition:opacity .6s var(--ease),transform .6s var(--ease),
+      border-color .35s var(--ease),box-shadow .35s var(--ease)}
+  .feature.revealed:hover{transform:translateY(-3px)}
+  .auth-submit,.drawer-new,.google-btn{position:relative;overflow:hidden}
+  .auth-submit::after,.drawer-new::after{
+    content:"";position:absolute;inset:0;
+    background:linear-gradient(105deg,transparent 40%,
+      rgba(255,255,255,.35) 50%,transparent 60%);
+    transform:translateX(-120%);transition:transform .7s var(--ease);
+    pointer-events:none}
+  .auth-submit:hover::after,.drawer-new:hover::after{
+    transform:translateX(120%)}
+  .corner-nav a{position:relative}
+  .corner-nav a:active{transform:scale(.94)}
+  .msg .heart,.msg button{transition:transform .2s var(--ease)}
+  .msg button:active{transform:scale(.92)}
+  @media (prefers-reduced-motion: reduce){
+    .feature{opacity:1;transform:none}
+    .hero h1 .w>span{transform:none;animation:none}}
 </style>
 </head>
 <body class="auth-page">
@@ -2117,9 +2149,20 @@ function route(){
   const page = tab === 'home' ? 'home'
     : tab === 'chat' ? 'ask'
     : (tab === 'upload' || tab === 'youtube') ? tab : 'remember';
-  document.body.dataset.page = page;
-  $('view-home').hidden = page !== 'home';
-  $('view-app').hidden = page === 'home';
+  const applyPage = () => {
+    document.body.dataset.page = page;
+    $('view-home').hidden = page !== 'home';
+    $('view-app').hidden = page === 'home';
+  };
+  if(document.startViewTransition &&
+     document.body.dataset.page !== page){
+    document.startViewTransition(applyPage);
+  } else {
+    applyPage();
+    const main = document.querySelector('main');
+    if(main){ main.classList.remove('page-in');
+      void main.offsetWidth; main.classList.add('page-in'); }
+  }
   document.querySelectorAll('.corner-nav a').forEach(a =>
     a.classList.toggle('active', a.dataset.pageLink === page));
   if(page !== 'home' && tab !== 'upload' && tab !== 'youtube'){
@@ -2570,6 +2613,33 @@ window.addEventListener('scroll', () =>
   document.querySelector('header').classList.toggle('shrunk', scrollY > 40),
   {passive:true});
 boot();
+
+/* Details.so-style micro-interactions: hero word reveal + card stagger */
+(function(){
+  const h1 = document.querySelector('.hero h1');
+  if(h1 && !h1.dataset.split){
+    h1.dataset.split = '1';
+    const words = h1.textContent.trim().split(/\s+/);
+    h1.innerHTML = words.map((w,i) =>
+      `<span class="w"><span style="animation-delay:${i*70}ms">${w}</span></span>`
+    ).join(' ');
+  }
+  const cards = document.querySelectorAll('.feature');
+  if('IntersectionObserver' in window){
+    const io = new IntersectionObserver(entries => {
+      entries.forEach((e,i) => {
+        if(e.isIntersecting){
+          e.target.style.transitionDelay = (i*70) + 'ms';
+          e.target.classList.add('revealed');
+          io.unobserve(e.target);
+        }
+      });
+    }, {threshold:.15});
+    cards.forEach(c => io.observe(c));
+  } else {
+    cards.forEach(c => c.classList.add('revealed'));
+  }
+})();
 </script>
 </body>
 </html>
