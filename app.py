@@ -42,6 +42,7 @@ from urllib.request import Request, urlopen
 
 import auth
 import guardrails
+import icons
 import ingest
 import study
 from rag import StudyAssistant
@@ -464,6 +465,31 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Content-Length", str(len(html)))
                 self.end_headers()
                 self.wfile.write(html)
+            elif path in ("/manifest.json", "/sw.js") or (
+                    path.startswith("/icons/")
+                    and path.endswith(".png")
+                    and "/" not in path[len("/icons/"):]):
+                if path.startswith("/icons/"):
+                    data = icons.icon_bytes(path[len("/icons/"):])
+                    if data is None:
+                        self._send_json({"error": "not found"}, 404)
+                        return
+                else:
+                    asset = ROOT / "static" / path.lstrip("/")
+                    if not asset.is_file():
+                        self._send_json({"error": "not found"}, 404)
+                        return
+                    data = asset.read_bytes()
+                kind = ("application/manifest+json"
+                        if path.endswith(".json")
+                        else "text/javascript; charset=utf-8"
+                        if path.endswith(".js") else "image/png")
+                self.send_response(200)
+                self.send_header("Content-Type", kind)
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "public, max-age=86400")
+                self.end_headers()
+                self.wfile.write(data)
             elif path == "/auth/config":
                 self._send_json({"google_enabled": auth.google_enabled(),
                                  "github_enabled": auth.github_enabled(),
