@@ -252,6 +252,30 @@ def _save_turn(workspace, question: str, answer: str) -> None:
     workspace.store.save()
 
 
+def _memory_context(workspace) -> str:
+    """Recent topics from the student's other chats, so a new chat
+    still remembers what they were studying. Same user only; the
+    current chat is excluded because its history is sent separately."""
+    chats = workspace.store.state.get("chats", [])[1:5]
+    lines = []
+    for chat in chats:
+        messages = chat.get("messages", [])
+        pairs = [(messages[i].get("content", ""),
+                  messages[i + 1].get("content", ""))
+                 for i in range(0, len(messages) - 1, 2)
+                 if messages[i].get("role") == "user"]
+        for question, answer in pairs[-2:]:
+            lines.append(
+                f"- Asked: {question[:160]} | "
+                f"Answer covered: {answer[:200]}")
+    if not lines:
+        return ""
+    return ("Memory from this student's earlier chats (use it when "
+            "the question refers back to something, e.g. 'that "
+            "topic' or 'continue'; do not recite it unprompted):\n"
+            + "\n".join(lines[-6:]))
+
+
 def _open_pdf(data: bytes, password: str = ""):
     from pypdf import PdfReader
     reader = PdfReader(io.BytesIO(data))
@@ -927,6 +951,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._ask_stream(body, workspace, question, history)
         result = workspace.assistant.ask(question, history=history, user_name=(self._current_user() or {}).get('name',''),
                                        user_profile=self._current_user(),
+                                       user_memory=_memory_context(workspace),
             mode=body.get("mode", "standard"),
             lang=body.get("lang", "original"),
             source_id=body.get("source_id") or None)
@@ -953,6 +978,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             result = workspace.assistant.ask(question, history=history, user_name=(self._current_user() or {}).get('name',''),
                                        user_profile=self._current_user(),
+                                       user_memory=_memory_context(workspace),
                 mode=body.get("mode", "standard"),
                 lang=body.get("lang", "original"),
                 source_id=body.get("source_id") or None,

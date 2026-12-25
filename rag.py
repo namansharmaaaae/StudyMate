@@ -397,7 +397,8 @@ class StudyAssistant:
             history: list[dict] | None = None, mode: str = "standard",
             lang: str = "original", source_id: str | None = None,
             on_token=None, user_name: str = "",
-            user_profile: dict | None = None) -> dict:
+            user_profile: dict | None = None,
+            user_memory: str = "") -> dict:
         """Guardrailed entry: classify -> cache -> answer -> redact.
 
         Identity/greeting/jailbreak never reach the LLM (no bill for
@@ -425,6 +426,7 @@ class StudyAssistant:
         scope = "|".join([mode, lang, source_id or "",
                           prof.get("name", ""), prof.get("college", ""),
                           prof.get("course", ""), prof.get("year", ""),
+                          str(hash(user_memory)) if user_memory else "",
                           ",".join(sorted(
                               f"{d.doc_id}:{len(d.pages)}"
                               for d in self.documents.values()))])
@@ -441,7 +443,8 @@ class StudyAssistant:
         result = self._ask_inner(question, top_k=top_k, history=history,
                                  mode=mode, lang=lang,
                                  source_id=source_id, on_token=on_token,
-                                 user_name=user_name, user_profile=user_profile)
+                                 user_name=user_name, user_profile=user_profile,
+                                 user_memory=user_memory)
         if self._route == "small" and result.get("mode") in (
                 "empty", "no-match"):
             # Small model failed (e.g. retired on the free tier):
@@ -453,7 +456,8 @@ class StudyAssistant:
                                      lang=lang, source_id=source_id,
                                      on_token=on_token,
                                      user_name=user_name,
-                                     user_profile=user_profile)
+                                     user_profile=user_profile,
+                                     user_memory=user_memory)
         answer, redactions = guardrails.redact(result.get("answer", ""))
         if redactions:
             guardrails.METRICS.incr("pii.redacted", redactions)
@@ -475,7 +479,8 @@ class StudyAssistant:
             history: list[dict] | None = None, mode: str = "standard",
             lang: str = "original", source_id: str | None = None,
             on_token=None, user_name: str = "",
-            user_profile: dict | None = None) -> dict:
+            user_profile: dict | None = None,
+            user_memory: str = "") -> dict:
         """Answer a question, optionally scoped to one source document
         (e.g. a single YouTube lecture) and translated into `lang`."""
         import translate as tr
@@ -487,7 +492,7 @@ class StudyAssistant:
             return personal
         if not self.index:
             general = self._general_answer(
-                question, mode, on_token, user_profile)
+                question, mode, on_token, user_profile, user_memory)
             if general:
                 return general
             return {"answer": "Ask me anything — or upload notes and "
@@ -577,7 +582,7 @@ class StudyAssistant:
                         "translated": summary["translated"],
                         "rewritten_query": None}
             general = self._general_answer(
-                question, mode, on_token, user_profile)
+                question, mode, on_token, user_profile, user_memory)
             if general:
                 return general
             return {
@@ -618,7 +623,8 @@ class StudyAssistant:
                 try:
                     answer = self._llm_answer(
                         question, hits, history=history, mode=mode,
-                        user_profile=user_profile)
+                        user_profile=user_profile,
+                        user_memory=user_memory)
                     answer_mode = "llm"
                     if on_token and answer:
                         on_token(answer)
@@ -745,7 +751,7 @@ class StudyAssistant:
                 "unless they ask about it.")
 
     def _general_answer(self, question, mode="standard", on_token=None,
-                        user_profile=None):
+                        user_profile=None, user_memory=""):
         """No notes needed: answer from general knowledge + a photo."""
         class _C:  # minimal chunk-like for _llm_answer context
             citation = "general knowledge"
@@ -758,7 +764,7 @@ class StudyAssistant:
                 "teacher. Do NOT mention notes, PDFs, or that "
                 "anything is missing — just give the answer.)",
                 [(_C(), 0.0, {})], mode=mode, on_token=on_token,
-                user_profile=user_profile)
+                user_profile=user_profile, user_memory=user_memory)
         except Exception as exc:
             globals()["LAST_LLM_ERROR"] = f"{type(exc).__name__}: {exc}"[:300]
             return None
@@ -856,7 +862,8 @@ class StudyAssistant:
             pass
         return None
 
-    def _llm_answer(self, question: str, hits, history=None, mode: str = "standard", on_token=None, user_profile=None) -> str:
+    def _llm_answer(self, question: str, hits, history=None, mode: str = "standard", on_token=None, user_profile=None,
+                    user_memory="") -> str:
         context = "\n\n".join(f"[{c.citation}]\n{c.text}" for c, _, _d in hits)
         messages = [
             {"role": "system",
@@ -877,7 +884,8 @@ class StudyAssistant:
                         "short paragraphs, **bold** key terms, and "
                         "simple - bullet lists where they help. "
                         + self.MODE_INSTRUCTIONS.get(mode, "")
-                        + self._profile_context(user_profile)},
+                        + self._profile_context(user_profile)
+                        + ((" " + user_memory) if user_memory else "")},
         ]
         for turn in (history or [])[-6:]:
             if turn.get("role") in ("user", "assistant") and turn.get("content"):
