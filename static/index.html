@@ -1086,8 +1086,11 @@
       flex:1;min-height:0;display:flex;flex-direction:column}
     body[data-page="ask"] #tab-chat{
       flex:1;min-height:0;display:flex;flex-direction:column}
-    body[data-page="ask"] .toolbar{order:1;flex:none;margin-bottom:10px}
-    body[data-page="ask"] #tab-chat .pickers{order:2;flex:none}
+    body[data-page="ask"] .toolbar{
+      order:1;flex:none;margin-bottom:0;padding-bottom:10px;
+      position:relative;z-index:2;background:var(--bg)}
+    body[data-page="ask"] #tab-chat .pickers{
+      order:2;flex:none;position:relative;z-index:2;background:var(--bg)}
     body[data-page="ask"] #chat{
       order:3;flex:1;min-height:0;overflow-y:auto;
       -webkit-overflow-scrolling:touch;overscroll-behavior:contain;
