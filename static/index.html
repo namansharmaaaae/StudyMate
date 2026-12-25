@@ -896,7 +896,7 @@
           <input id="auth-password" type="password" required minlength="8"
                  autocomplete="current-password"
                  placeholder="At least 8 characters">
-          <small class="pw-hint" id="pw-hint" hidden>8+ characters with uppercase, lowercase, a number and a special character (@ # !)</small>
+          <small class="pw-hint" id="pw-hint" hidden>8-20 characters with uppercase, lowercase, a number and a special character (@ # !)</small>
         </label>
         <button class="auth-submit" id="auth-submit" type="submit">Log in</button>
         <button type="button" class="quiet" id="auth-forgot"
@@ -921,11 +921,11 @@
         <label class="field"><span>Email</span>
           <input id="newpass-email" type="email" readonly></label>
         <label class="field"><span>New password</span>
-          <input id="auth-new-password" type="password" minlength="8"
+          <input id="auth-new-password" type="password" minlength="8" maxlength="20"
                  autocomplete="new-password" placeholder="At least 8 characters">
-          <small class="pw-hint">8+ characters with uppercase, lowercase, a number and a special character (@ # !)</small></label>
+          <small class="pw-hint">8-20 characters with uppercase, lowercase, a number and a special character (@ # !)</small></label>
         <label class="field"><span>Confirm new password</span>
-          <input id="auth-confirm-password" type="password" minlength="8"
+          <input id="auth-confirm-password" type="password" minlength="8" maxlength="20"
                  autocomplete="new-password" placeholder="Type it again"></label>
         <button type="button" class="auth-submit" id="set-password-btn"
                 onclick="setNewPassword()">Set new password</button>
@@ -2073,9 +2073,10 @@ function showPopup(message, ok){
   popupTimer = setTimeout(() => box.classList.remove('show'), 4200);
 }
 
-const PASSWORD_RE = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
+const PASSWORD_RE = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,20}$/;
 function passwordProblem(pw){
   if(pw.length < 8) return 'Password must be at least 8 characters.';
+  if(pw.length > 20) return 'Password must be at most 20 characters.';
   if(!/[a-z]/.test(pw)) return 'Password needs a lowercase letter (a-z).';
   if(!/[A-Z]/.test(pw)) return 'Password needs an uppercase letter (A-Z).';
   if(!/\d/.test(pw)) return 'Password needs a number (0-9).';

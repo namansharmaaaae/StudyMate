@@ -46,7 +46,7 @@ class TestSecurity(unittest.TestCase):
     def test_weak_password_rejected(self):
         from auth import AuthError, validate_password
         for weak in ["short1!", "alllowercase1!", "ALLUPPERCASE1!",
-                     "NoNumberHere!", "NoSpecial123"]:
+                     "NoNumberHere!", "NoSpecial123", "ThisPasswordIsWayTooLong1!"]:
             with self.assertRaises(AuthError):
                 validate_password(weak)
         validate_password("StrongPass1!")  # must not raise

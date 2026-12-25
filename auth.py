@@ -31,19 +31,19 @@ SESSION_COOKIE = "studymate_session"
 SESSION_TTL_SECONDS = 30 * 24 * 3600  # 30 days
 _PBKDF2_ITERATIONS = 200_000
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-# Strong password: 8+ chars with lowercase, UPPERCASE, a number and a
+# Strong password: 8-20 chars with lowercase, UPPERCASE, a number and a
 # special character. Applied when a password is SET (register/reset),
 # never at login, so existing passwords keep working.
 PASSWORD_RE = re.compile(
-    r"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$")
-PASSWORD_RULE = ("Password must be at least 8 characters and include "
+    r"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,20}$")
+PASSWORD_RULE = ("Password must be 8 to 20 characters and include "
                  "an uppercase letter, a lowercase letter, a number "
                  "and a special character (like @, # or !).")
 
 
 def validate_password(password: str) -> None:
-    if len(password or "") > 256:
-        raise AuthError("Password is too long.")
+    if len(password or "") > 20:
+        raise AuthError("Password must be at most 20 characters.")
     if not PASSWORD_RE.match(password or ""):
         raise AuthError(PASSWORD_RULE)
 
