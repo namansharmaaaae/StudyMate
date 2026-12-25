@@ -153,7 +153,7 @@ class TestAuthAndIsolation(unittest.TestCase):
         status, data, _ = self.register(self.client(), "short@example.com",
                                         password="short")
         self.assertEqual(status, 400)
-        self.assertIn("at least 8", data["error"])
+        self.assertIn("8 to 20", data["error"])
 
     def test_two_user_document_isolation(self):
         alice, bob = self.client(), self.client()
