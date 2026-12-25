@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>StudyMate</title>
 <style>
   :root{
@@ -696,6 +696,108 @@
     #tab-chat .modes .glider{display:none}
     #tab-chat .modes button.active{background:var(--surface);border-radius:8px}
   }
+
+  /* ---------- forgot-password steps + popup ---------- */
+  .auth-step{animation:stepIn .45s var(--ease) both}
+  .auth-step.leaving{animation:stepOut .25s var(--ease) both}
+  @keyframes stepIn{from{opacity:0;transform:translateX(26px)}to{opacity:1;transform:none}}
+  @keyframes stepOut{to{opacity:0;transform:translateX(-26px)}}
+  .auth-step .step-note{color:#b8ab93;font-size:14px;line-height:1.6;margin:0 0 20px}
+  .auth-step .step-note b{color:#f7f1e5}
+  .code-input{font-size:30px !important;letter-spacing:.45em;text-align:center;
+    font-weight:700;padding:16px 10px 16px 24px !important}
+  .auth-back{display:block;margin:16px auto 0;background:none;border:0;cursor:pointer;
+    color:#c9bda6;font:inherit;font-size:14px;padding:8px}
+  .auth-back:hover{color:#f7f1e5}
+  .verify-success{display:none;text-align:center;padding:18px 0 8px}
+  .verify-success.show{display:block;animation:stepIn .4s var(--ease) both}
+  .verify-success .tick{width:74px;height:74px;margin:0 auto 14px;border-radius:50%;
+    display:grid;place-items:center;font-size:36px;color:#fff;
+    background:linear-gradient(135deg,#1a9e54,#35c46f);
+    box-shadow:0 16px 38px rgba(26,158,84,.35);animation:tickPop .55s cubic-bezier(.34,1.56,.64,1) both}
+  @keyframes tickPop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
+  .verify-success p{color:#f7f1e5;font-weight:650;margin:0}
+  .shake{animation:shake .45s var(--ease)}
+  @keyframes shake{0%,100%{transform:none}20%{transform:translateX(-8px)}
+    40%{transform:translateX(8px)}60%{transform:translateX(-5px)}80%{transform:translateX(5px)}}
+  .auth-popup{position:fixed;left:50%;top:calc(18px + env(safe-area-inset-top,0px));
+    transform:translate(-50%,-16px);z-index:120;width:min(420px,calc(100vw - 32px));
+    background:#fff8ec;color:#1c1913;border:1px solid #e7ddcb;border-radius:16px;
+    padding:15px 18px;font-size:14.5px;font-weight:600;line-height:1.5;text-align:center;
+    box-shadow:0 22px 54px rgba(20,16,10,.30);opacity:0;pointer-events:none;
+    transition:opacity .3s var(--ease),transform .3s var(--ease)}
+  .auth-popup.show{opacity:1;transform:translate(-50%,0)}
+  .auth-popup.ok{background:#e9f9ef;border-color:#9fd8b4;color:#14532d}
+
+  /* ---------- mobile overhaul ---------- */
+  html,body{overflow-x:hidden;max-width:100%}
+  button,a,input,select,textarea{touch-action:manipulation}
+  @media(max-width:640px){
+    html{scroll-behavior:auto}
+    body{font-size:15px}
+    header{position:sticky;top:0}
+    .bar{padding:10px 12px;gap:7px}
+    .wordmark{font-size:16px}
+    .bar .ghost{padding:8px 10px;font-size:13px}
+    .theme-btn.top{width:38px;height:38px}
+    .profile{gap:6px}
+    .profile .quiet{padding:8px 6px;font-size:13px}
+    main{padding:16px 12px 110px}
+    .panel-pad{padding:16px}
+    .hero h1{font-size:38px}
+    .drawer{width:min(300px,86vw)}
+    input,select,textarea{font-size:16px !important}
+    /* Ask page: stable layout, nothing slips under the composer */
+    body[data-page="ask"] main{padding:12px 12px 205px;min-height:auto}
+    body[data-page="ask"] .panel{padding:0}
+    .toolbar{gap:8px;margin-bottom:12px}
+    .toolbar .drawer-btn{width:40px;height:40px}
+    .opt-btn{height:40px;padding:0 14px}
+    body[data-page="ask"] .toolbar .modes{display:grid;grid-template-columns:1fr 1fr;width:100%}
+    body[data-page="ask"] .modes button{padding:9px 6px;font-size:14px}
+    #tab-chat.show-opts .pickers{flex-direction:column;align-items:stretch;gap:12px}
+    #tab-chat.show-opts .pickers label{justify-content:space-between}
+    .pickers select{max-width:62vw}
+    #clear-btn{padding:10px 14px;font-size:14px;-webkit-touch-callout:none;
+      -webkit-user-select:none;user-select:none}
+    #chat{padding-bottom:6px}
+    .msg{font-size:15.5px;overflow-wrap:anywhere}
+    body[data-page="ask"] .msg.you{max-width:88%}
+    body[data-page="ask"] .msg.bot{padding:8px 2px}
+    .answer-img img{max-height:300px}
+    /* uploaded-file chip: fixed ABOVE composer, always visible */
+    body[data-page="ask"] .doc-strip{position:fixed;left:10px;right:10px;width:auto;
+      transform:none;z-index:41;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;
+      bottom:calc(140px + env(safe-area-inset-bottom,0px));padding:2px}
+    body[data-page="ask"] .doc-strip::-webkit-scrollbar{display:none}
+    body[data-page="ask"] .doc-chip{background:var(--surface);
+      box-shadow:0 8px 22px rgba(28,25,19,.14);flex:none}
+    /* composer above corner nav, safe-area aware */
+    body[data-page="ask"] .composer{width:calc(100% - 20px);left:10px;right:10px;
+      transform:none;border-radius:22px;padding:8px 10px;
+      bottom:calc(70px + env(safe-area-inset-bottom,0px));z-index:42}
+    body[data-page="ask"] .composer:focus-within{transform:none}
+    .composer input{font-size:16px;padding:10px 2px}
+    .composer button{padding:10px 14px}
+    .composer .mic{padding:10px}
+    .corner-nav{left:10px;right:10px;justify-content:space-around;z-index:43;
+      bottom:calc(10px + env(safe-area-inset-bottom,0px))}
+    .corner-nav a{padding:10px 12px;font-size:14px}
+    /* upload progress above chip + composer, never hidden */
+    .upload-toast{bottom:calc(196px + env(safe-area-inset-bottom,0px));z-index:60}
+    .logout-card{padding:22px}
+    /* login on mobile */
+    body.auth-page .auth-wrap{min-height:100dvh;grid-template-columns:1fr;
+      grid-template-rows:auto 1fr}
+    body.auth-page .auth-side{padding:26px 24px 2px}
+    body.auth-page .auth-side h2{font-size:31px}
+    .auth-main{padding:18px 20px calc(30px + env(safe-area-inset-bottom,0px));
+      place-items:start center}
+    .auth-main .auth-card{width:100%}
+    .auth-card input{font-size:16px !important}
+    .code-input{font-size:28px !important}
+  }
+
 </style>
 </head>
 <body class="auth-page">
@@ -736,6 +838,18 @@
   </div>
 </div>
 
+
+<div class="logout-backdrop" id="clear-backdrop" hidden onclick="if(event.target===this)closeClearChat()">
+  <div class="logout-card" role="dialog" aria-modal="true" aria-labelledby="clear-title">
+    <h2 id="clear-title">Clear this chat?</h2>
+    <p>Messages will be removed. Your uploaded notes stay untouched.</p>
+    <div class="logout-actions">
+      <button type="button" class="logout-cancel" onclick="closeClearChat()">Keep chat</button>
+      <button type="button" class="logout-confirm" onclick="confirmClearChat()">Clear chat</button>
+    </div>
+  </div>
+</div>
+
 <nav class="corner-nav" aria-label="Features">
   <a href="#/home" data-page-link="home">Home</a>
   <a href="#/ask" data-page-link="ask">Ask</a>
@@ -743,6 +857,7 @@
   <a href="#/remember" data-page-link="remember">Remember</a>
 </nav>
 
+<div class="auth-popup" id="auth-popup" role="alert"></div>
 <section id="view-auth" class="view" hidden>
   <div class="auth-wrap">
     <div class="auth-side">
@@ -785,17 +900,34 @@
         <button type="button" class="quiet" id="auth-forgot"
                 style="margin-top:10px"
                 onclick="forgotPassword()">Forgot password?</button>
-        <div id="otp-block" hidden>
-          <label class="field"><span>6-digit code from your email</span>
-            <input id="auth-otp" inputmode="numeric" maxlength="6"
-                   placeholder="123456"></label>
-          <label class="field"><span>New password</span>
-            <input id="auth-new-password" type="password" minlength="8"
-                   placeholder="At least 8 characters"></label>
-          <button type="button" class="auth-submit"
-                  onclick="resetWithOtp()">Set new password</button>
-        </div>
       </form>
+      <div id="auth-step-code" class="auth-step" hidden>
+        <p class="step-note">We sent a 6-digit code to <b id="code-email"></b>.
+          Enter it here to verify it's you.</p>
+        <label class="field"><span>6-digit code</span>
+          <input id="auth-otp" class="code-input" inputmode="numeric"
+                 autocomplete="one-time-code" maxlength="6" placeholder="------"></label>
+        <button type="button" class="auth-submit" id="verify-code-btn"
+                onclick="verifyCode()">Verify code</button>
+        <div class="verify-success" id="verify-success">
+          <div class="tick">✓</div><p>Code verified</p>
+        </div>
+        <button type="button" class="auth-back" onclick="backToLogin()">← Back to log in</button>
+      </div>
+      <div id="auth-step-newpass" class="auth-step" hidden>
+        <p class="step-note">Verified. Now set a new password for your account.</p>
+        <label class="field"><span>Email</span>
+          <input id="newpass-email" type="email" readonly></label>
+        <label class="field"><span>New password</span>
+          <input id="auth-new-password" type="password" minlength="8"
+                 autocomplete="new-password" placeholder="At least 8 characters"></label>
+        <label class="field"><span>Confirm new password</span>
+          <input id="auth-confirm-password" type="password" minlength="8"
+                 autocomplete="new-password" placeholder="Type it again"></label>
+        <button type="button" class="auth-submit" id="set-password-btn"
+                onclick="setNewPassword()">Set new password</button>
+        <button type="button" class="auth-back" onclick="backToLogin()">← Back to log in</button>
+      </div>
       <div class="auth-divider" id="auth-divider"><span>or</span></div>
       <div id="google-block" hidden>
         <a class="google-btn" href="/auth/google">
@@ -932,7 +1064,7 @@
           <button type="button" class="quiet voice-toggle" id="speak-toggle"
                   aria-pressed="false" onclick="toggleSpeak(this)"
                   title="Read answers aloud">Read aloud</button>
-          <button type="button" class="quiet hold" id="clear-btn" title="Press and hold to clear">Hold to clear chat</button>
+          <button type="button" class="quiet" id="clear-btn" onclick="askClearChat()">Clear chat</button>
         </span>
       </div>
       <div id="chat">
@@ -1310,7 +1442,14 @@ function addMsg(text, cls, citations, confidence, image){
     div.append(document.createElement('br'), chip);
   }
   $('chat').append(div);
-  div.scrollIntoView({behavior:'smooth', block:'end'});
+  // Only follow new messages if the user is already near the bottom
+  // (or just sent one). Never yank the page while they are reading.
+  const nearBottom = window.innerHeight + window.scrollY
+    > document.body.scrollHeight - 420;
+  if(nearBottom || div.classList.contains('you')){
+    window.scrollTo({top: document.body.scrollHeight,
+      behavior: window.innerWidth <= 640 ? 'auto' : 'smooth'});
+  }
   return div;
 }
 
@@ -1377,8 +1516,8 @@ async function ask(e){
       // 60x/sec and makes the flow stutter, especially on phones.
       const now = performance.now();
       const nearBottom = window.innerHeight + window.scrollY
-        > document.body.scrollHeight - 320;
-      if(nearBottom && now - lastScroll > 120){
+        > document.body.scrollHeight - 420;
+      if(nearBottom && now - lastScroll > 160){
         lastScroll = now;
         window.scrollTo(0, document.body.scrollHeight);
       }
@@ -1416,7 +1555,7 @@ async function ask(e){
     addMsg(err.message, 'bot');
   }finally{
     btn.disabled = false;
-    $('q').focus();
+    if(window.innerWidth > 640) $('q').focus();
   }
 }
 
@@ -1801,21 +1940,6 @@ document.querySelectorAll('.tabs, .modes').forEach(container => {
 window.addEventListener('resize', () =>
   document.querySelectorAll('.tabs, .modes').forEach(moveGlider));
 
-/* 2: hold to confirm (clear chat) */
-(function(){
-  const btn = $('clear-btn');
-  if(!btn) return;
-  let timer = null;
-  const start = e => {
-    e.preventDefault();
-    btn.classList.add('holding');
-    timer = setTimeout(() => { btn.classList.remove('holding'); clearHistory(); }, 900);
-  };
-  const cancel = () => { btn.classList.remove('holding'); clearTimeout(timer); };
-  btn.addEventListener('pointerdown', start);
-  ['pointerup','pointerleave','pointercancel'].forEach(ev =>
-    btn.addEventListener(ev, cancel));
-})();
 
 /* 3: magnetic buttons */
 document.querySelectorAll('.magnetic').forEach(btn => {
@@ -1921,6 +2045,12 @@ function setAuthMode(mode){
     mode === 'login' ? 'current-password' : 'new-password';
   $('google-block').hidden = resetting || !googleEnabled;
   $('auth-divider').hidden = resetting || !googleEnabled;
+  if(!resetting && $('auth-step-code')){
+    $('auth-form').hidden = false;
+    $('auth-step-code').hidden = true;
+    $('auth-step-newpass').hidden = true;
+    $('auth-lede').hidden = false;
+  }
   showAuthError('');
 }
 function showAuthError(message, ok){
@@ -1929,36 +2059,152 @@ function showAuthError(message, ok){
   box.classList.toggle('show', !!message);
   box.classList.toggle('ok', !!ok);
 }
+let popupTimer = null;
+function showPopup(message, ok){
+  const box = $('auth-popup');
+  box.textContent = message;
+  box.classList.toggle('ok', !!ok);
+  box.classList.add('show');
+  clearTimeout(popupTimer);
+  popupTimer = setTimeout(() => box.classList.remove('show'), 4200);
+}
+let resetEmail = '';
+function showAuthStep(step){
+  // step: 'login' | 'code' | 'newpass' — one clean screen at a time.
+  const login = step === 'login';
+  $('auth-form').hidden = !login;
+  $('auth-tabs').hidden = !login;
+  $('auth-step-code').hidden = step !== 'code';
+  $('auth-step-newpass').hidden = step !== 'newpass';
+  $('google-block').hidden = !login || !googleEnabled;
+  $('auth-divider').hidden = !login || !googleEnabled;
+  $('auth-title').textContent =
+    step === 'code' ? 'Check your email'
+    : step === 'newpass' ? 'Set a new password'
+    : authMode === 'register' ? 'Create your account' : 'Welcome back';
+  $('auth-lede').hidden = !login;
+  showAuthError('');
+}
+function backToLogin(){
+  resetEmail = '';
+  $('auth-otp').value = '';
+  $('auth-new-password').value = '';
+  $('auth-confirm-password').value = '';
+  $('verify-success').classList.remove('show');
+  $('verify-code-btn').hidden = false;
+  setAuthMode('login');
+  showAuthStep('login');
+}
 async function forgotPassword(){
   const email = $('auth-email').value.trim();
-  if(!email){
-    showAuthError('Type your email above first, then tap Forgot password.');
+  if(!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){
+    showPopup('Enter the email you made your account with first, then tap Forgot password.');
     $('auth-email').focus();
     return;
   }
   const btn = $('auth-forgot');
   btn.disabled = true;
-  showAuthError('');
+  const oldText = btn.textContent;
+  btn.textContent = 'Sending code…';
   try{
     const data = await api('/auth/forgot', {email});
-    showAuthError(data.message, data.ok);
-    $('otp-block').hidden = false;
-    $('auth-otp').focus();
+    if(!data.ok){
+      showPopup(data.message || 'Could not send the code. Try again.');
+      return;
+    }
+    resetEmail = email;
+    $('code-email').textContent = email;
+    $('auth-otp').value = '';
+    $('verify-success').classList.remove('show');
+    $('verify-code-btn').hidden = false;
+    showAuthStep('code');
+    setTimeout(() => $('auth-otp').focus(), 350);
   }catch(err){
-    showAuthError(err.message);
+    showPopup(err.message || 'Could not send the code. Try again.');
   }finally{
     btn.disabled = false;
+    btn.textContent = oldText;
   }
 }
-async function resetWithOtp(){
-  const email = $('auth-email').value.trim();
+async function verifyCode(){
   const code = $('auth-otp').value.trim();
-  const password = $('auth-new-password').value;
+  if(!/^\d{6}$/.test(code)){
+    showPopup('Enter the 6-digit code from your email.');
+    $('auth-otp').focus();
+    return;
+  }
+  const btn = $('verify-code-btn');
+  btn.disabled = true;
+  btn.textContent = 'Verifying…';
   try{
-    const data = await api('/auth/reset', {email, code, password});
-    showAuthError(data.message, data.ok);
-    if(data.ok) $('otp-block').hidden = true;
-  }catch(err){ showAuthError(err.message); }
+    const data = await api('/auth/verify-code', {email: resetEmail, code});
+    if(!data.ok) throw new Error(data.message || 'That code is wrong or expired.');
+    btn.hidden = true;
+    $('verify-success').classList.add('show');
+    setTimeout(() => {
+      $('newpass-email').value = resetEmail;
+      $('auth-new-password').value = '';
+      $('auth-confirm-password').value = '';
+      showAuthStep('newpass');
+      setTimeout(() => $('auth-new-password').focus(), 350);
+    }, 1100);
+  }catch(err){
+    showPopup(err.message);
+    const input = $('auth-otp');
+    input.classList.remove('shake'); void input.offsetWidth;
+    input.classList.add('shake');
+    input.select();
+  }finally{
+    btn.disabled = false;
+    btn.textContent = 'Verify code';
+  }
+}
+async function setNewPassword(){
+  const password = $('auth-new-password').value;
+  const confirm = $('auth-confirm-password').value;
+  if(password.length < 8){
+    showPopup('Password must be at least 8 characters.');
+    $('auth-new-password').focus();
+    return;
+  }
+  if(password !== confirm){
+    showPopup('Both passwords do not match. Type them again.');
+    $('auth-confirm-password').focus();
+    return;
+  }
+  const btn = $('set-password-btn');
+  btn.disabled = true;
+  btn.textContent = 'Setting password…';
+  try{
+    const data = await api('/auth/reset',
+      {email: resetEmail, code: $('auth-otp').value.trim(), password});
+    if(!data.ok) throw new Error(data.message || 'Could not set the password.');
+    const email = resetEmail;
+    backToLogin();
+    $('auth-email').value = email;
+    $('auth-password').value = '';
+    showPopup('Password updated. Now log in with your new password.', true);
+    setTimeout(() => $('auth-password').focus(), 350);
+  }catch(err){
+    showPopup(err.message);
+  }finally{
+    btn.disabled = false;
+    btn.textContent = 'Set new password';
+  }
+}
+function askClearChat(){
+  const box = $('clear-backdrop');
+  box.hidden = false;
+  requestAnimationFrame(() => box.classList.add('show'));
+}
+function closeClearChat(){
+  const box = $('clear-backdrop');
+  box.classList.remove('show');
+  setTimeout(() => { box.hidden = true; }, 280);
+}
+async function confirmClearChat(){
+  closeClearChat();
+  await clearHistory();
 }
 function showAuth(message){
   currentUser = null;

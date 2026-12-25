@@ -29,5 +29,19 @@ class TestSecurity(unittest.TestCase):
             code = db.create_otp("a@b.c")
             self.assertRegex(code, r"^\d{6}$")
 
+    def test_verify_otp_and_user_exists(self):
+        with tempfile.TemporaryDirectory() as d:
+            db = AuthDB(Path(d))
+            self.assertFalse(db.user_exists("a@b.c"))
+            db.register("a@b.c", "password123", "A")
+            self.assertTrue(db.user_exists("A@B.C"))
+            code = db.create_otp("a@b.c")
+            self.assertTrue(db.verify_otp("a@b.c", code))
+            # Verifying must not consume the code: reset still works.
+            self.assertTrue(db.verify_otp("a@b.c", code))
+            self.assertFalse(db.verify_otp("a@b.c", "000000" if code != "000000" else "111111"))
+            self.assertTrue(db.reset_with_otp("a@b.c", code, "newpassword123"))
+            self.assertFalse(db.verify_otp("a@b.c", code))
+
 if __name__ == "__main__":
     unittest.main()

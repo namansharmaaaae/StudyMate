@@ -192,6 +192,33 @@ class AuthDB:
             row = rows[0] if rows else None
         return self._public(row) if row else None
 
+    def user_exists(self, email: str) -> bool:
+        email = (email or "").strip().lower()
+        if not email:
+            return False
+        rows = self.db.execute(
+            "SELECT id FROM users WHERE email = ?", (email,))
+        return bool(rows)
+
+    def verify_otp(self, email: str, code: str) -> bool:
+        """Check a reset code without consuming it (reset does that)."""
+        email = (email or "").strip().lower()
+        code = (code or "").strip()
+        if not email or not code:
+            return False
+        self.db.execute(
+            "CREATE TABLE IF NOT EXISTS password_resets ("
+            "token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL,"
+            " expires_at DOUBLE PRECISION NOT NULL)" if self.db.pg else
+            "CREATE TABLE IF NOT EXISTS password_resets ("
+            "token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL,"
+            " expires_at REAL NOT NULL)")
+        rows = self.db.execute(
+            "SELECT user_id FROM password_resets"
+            " WHERE token_hash = ? AND expires_at > ?",
+            (_token_hash(email + ":" + code), time.time()))
+        return bool(rows)
+
     def create_reset_token(self, email: str) -> str | None:
         email = (email or "").strip().lower()
         rows = self.db.execute(

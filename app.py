@@ -588,9 +588,20 @@ class Handler(BaseHTTPRequestHandler):
                 return self._login_response(user)
             if self.path == "/auth/forgot":
                 email = (body.get("email", "") or "").strip().lower()
+                if not email:
+                    return self._send_json({
+                        "ok": False, "code": "no_email",
+                        "message": "Enter the email you made your "
+                                   "account with first."}, 400)
                 if _rate_limited(f"forgot:{email}", 3):
                     return self._send_json(
                         {"error": "Too many requests. Try again later."}, 429)
+                if not auth_db.user_exists(email):
+                    return self._send_json({
+                        "ok": False, "code": "no_account",
+                        "message": "This email doesn't have an account. "
+                                   "Check the email or create an account."},
+                        404)
                 if not os.environ.get("BREVO_API_KEY"):
                     return self._send_json({
                         "ok": False,
@@ -603,8 +614,20 @@ class Handler(BaseHTTPRequestHandler):
                         daemon=True).start()
                 return self._send_json({
                     "ok": True,
-                    "message": "If that email has an account, a "
-                               "6-digit code is on its way."})
+                    "message": "A 6-digit code is on its way to "
+                               "your email."})
+            if self.path == "/auth/verify-code":
+                email = (body.get("email", "") or "").strip().lower()
+                if _rate_limited(f"verify:{email}", 10):
+                    return self._send_json(
+                        {"error": "Too many attempts. Try again later."}, 429)
+                ok = auth_db.verify_otp(email, body.get("code", ""))
+                return self._send_json(
+                    {"ok": ok,
+                     "message": "Code verified." if ok else
+                                "That code is wrong or expired. "
+                                "Check your email and try again."},
+                    200 if ok else 400)
             if self.path == "/auth/reset":
                 email = (body.get("email", "") or "").strip().lower()
                 if _rate_limited(f"reset:{email}", 5):
@@ -615,7 +638,7 @@ class Handler(BaseHTTPRequestHandler):
                                             body.get("password", ""))
                 return self._send_json(
                     {"ok": ok, "message": "Password updated — log in."
-                     if ok else "That reset link is invalid or expired."},
+                     if ok else "That code is wrong or expired. Request a new code."},
                     200 if ok else 400)
             if self.path == "/auth/logout":
                 auth_db.delete_session(
