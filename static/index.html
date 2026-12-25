@@ -3,7 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>StudyMate</title>
+<title>StudyMate — Ask anything. Learn everything.</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   :root{
     --bg:#faf6ef; --surface:#fffdf8; --surface-2:#f3ecdf;
@@ -826,6 +829,56 @@
   .drawer-backdrop.show{opacity:1;pointer-events:auto}
   .toolbar .drawer-btn{position:relative;z-index:5}
 
+
+  /* premium-pass: typography, glass, focus, micro-interactions */
+  body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    letter-spacing:-.011em}
+  .hero h1,.wordmark,.auth-card h1,.auth-card h2{
+    font-family:Fraunces,Georgia,serif;letter-spacing:-.02em;font-weight:600}
+  .hero h1{line-height:1.04}
+  ::selection{background:rgba(242,165,65,.45);color:var(--text)}
+  :focus-visible{outline:2px solid var(--brand-2);outline-offset:2px;
+    border-radius:8px}
+  *{scrollbar-width:thin;scrollbar-color:var(--border-strong) transparent}
+  ::-webkit-scrollbar{width:8px;height:8px}
+  ::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:99px}
+  ::-webkit-scrollbar-track{background:transparent}
+  header{backdrop-filter:saturate(1.6) blur(16px);
+    background:color-mix(in srgb,var(--bg) 72%,transparent);
+    border-bottom:1px solid color-mix(in srgb,var(--border) 65%,transparent)}
+  .composer{backdrop-filter:saturate(1.6) blur(18px);
+    background:color-mix(in srgb,var(--surface) 86%,transparent);
+    border:1px solid var(--border);
+    transition:box-shadow .35s var(--ease),border-color .35s var(--ease),
+      transform .35s var(--ease)}
+  .composer:focus-within{border-color:var(--border-strong);
+    box-shadow:0 22px 54px rgba(90,60,20,.18),0 0 0 4px rgba(242,165,65,.14)}
+  .auth-submit,.drawer-new{
+    background:linear-gradient(135deg,var(--brand),var(--brand-2));
+    color:#fff;border:0;box-shadow:0 10px 26px -8px rgba(228,87,46,.55);
+    transition:transform .25s var(--ease),box-shadow .25s var(--ease),
+      filter .25s}
+  .auth-submit:hover,.drawer-new:hover{transform:translateY(-1px);
+    filter:brightness(1.05);box-shadow:0 16px 34px -8px rgba(228,87,46,.6)}
+  .auth-submit:active,.drawer-new:active{transform:scale(.98)}
+  .auth-card{border-radius:24px;
+    box-shadow:0 30px 80px -24px rgba(28,25,19,.35);
+    animation:msgIn .55s var(--ease) both}
+  .field input{transition:border-color .25s,box-shadow .25s}
+  .field input:focus{border-color:var(--brand-2);
+    box-shadow:0 0 0 4px rgba(242,165,65,.16);outline:none}
+  .msg.you{box-shadow:0 6px 20px -10px rgba(90,60,20,.25)}
+  .answer-body{font-size:15.5px}
+  .answer-body strong{font-weight:650}
+  .feature{border-radius:20px}
+  .google-btn{transition:transform .25s var(--ease),border-color .25s,
+    box-shadow .25s}
+  .google-btn:hover{transform:translateY(-1px);
+    box-shadow:0 12px 28px -14px rgba(90,60,20,.35)}
+  .doc-chip{backdrop-filter:blur(10px);
+    background:color-mix(in srgb,var(--surface-2) 82%,transparent)}
+  .answer-img img{border-radius:20px;
+    box-shadow:0 24px 54px -22px rgba(28,25,19,.4)}
 </style>
 </head>
 <body class="auth-page">
