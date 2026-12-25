@@ -1094,8 +1094,9 @@
     body[data-page="ask"] #chat{
       order:3;flex:1;min-height:0;overflow-y:auto;
       -webkit-overflow-scrolling:touch;overscroll-behavior:contain;
-      scrollbar-width:none;margin:0;padding:4px 2px 16px}
+      scrollbar-width:none;margin:0;padding:0 2px 16px}
     body[data-page="ask"] #chat::-webkit-scrollbar{display:none}
+    body[data-page="ask"] #chat>.msg:first-child{margin-top:8px}
     body[data-page="ask"] .doc-strip{
       order:4;position:static;flex:none;width:auto;transform:none;
       margin:0 0 8px;padding:2px}
