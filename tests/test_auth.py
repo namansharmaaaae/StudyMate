@@ -92,6 +92,35 @@ class TestAuthAndIsolation(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertFalse(data["google_enabled"])
 
+    def test_profile_form_roundtrip(self):
+        user = self.client()
+        status, data, _ = self.register(
+            user, "profile@example.com", name="Profile User")
+        self.assertEqual(status, 201)
+        self.assertFalse(data["user"]["profile_done"])
+        status, data, _ = user.request("POST", "/auth/profile", {
+            "name": "Profile User", "college": "Amity University",
+            "course": "B.Tech CSE", "year": "4"})
+        self.assertEqual(status, 200)
+        self.assertTrue(data["user"]["profile_done"])
+        self.assertEqual(data["user"]["college"], "Amity University")
+        status, data, _ = user.request("GET", "/auth/me")
+        self.assertEqual(data["user"]["course"], "B.Tech CSE")
+        self.assertEqual(data["user"]["year"], "4")
+        status, _, _ = user.request("POST", "/auth/profile", {
+            "name": "Profile User", "college": "Amity",
+            "course": "B.Tech CSE", "year": "9"})
+        self.assertEqual(status, 400)
+        anon = self.client()
+        status, _, _ = anon.request("POST", "/auth/profile", {
+            "name": "X", "college": "Y", "course": "Z", "year": "1"})
+        self.assertEqual(status, 401)
+
+    def test_turnstile_inert_without_secret(self):
+        self.assertTrue(app._verify_turnstile(""))
+        status, data, _ = self.client().request("GET", "/auth/config")
+        self.assertIn("turnstile_site_key", data)
+
     def test_register_login_logout_and_cookie_flags(self):
         user = self.client()
         status, data, set_cookie = self.register(

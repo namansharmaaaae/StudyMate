@@ -37,7 +37,8 @@ import uuid
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, quote, urlparse
+from urllib.parse import parse_qs, quote, urlencode, urlparse
+from urllib.request import Request, urlopen
 
 import auth
 import guardrails
@@ -47,6 +48,30 @@ from rag import StudyAssistant
 from store import Store
 
 ROOT = Path(__file__).parent
+
+
+def _turnstile_site_key() -> str:
+    return os.environ.get("TURNSTILE_SITE_KEY", "").strip()
+
+
+def _verify_turnstile(token: str, remote_ip: str = "") -> bool:
+    """Cloudflare Turnstile check. Inert until TURNSTILE_SECRET_KEY is
+    set in the host environment, so login never breaks before setup."""
+    secret = os.environ.get("TURNSTILE_SECRET_KEY", "").strip()
+    if not secret:
+        return True
+    if not token:
+        return False
+    try:
+        data = urlencode({"secret": secret, "response": token,
+                          "remoteip": remote_ip}).encode()
+        request = Request(
+            "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+            data=data, headers={"User-Agent": "StudyMate/1.0"})
+        with urlopen(request, timeout=10) as response:
+            return bool(json.loads(response.read()).get("success"))
+    except Exception:
+        return False
 
 
 def _data_dir() -> Path:
@@ -441,12 +466,14 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.write(html)
             elif path == "/auth/config":
                 self._send_json({"google_enabled": auth.google_enabled(),
-                                 "github_enabled": auth.github_enabled()})
+                                 "github_enabled": auth.github_enabled(),
+                                 "turnstile_site_key": _turnstile_site_key()})
             elif path == "/auth/me":
                 user = self._current_user()
                 self._send_json({"user": user,
                                  "google_enabled": auth.google_enabled(),
-                                 "github_enabled": auth.github_enabled()},
+                                 "github_enabled": auth.github_enabled(),
+                                 "turnstile_site_key": _turnstile_site_key()},
                                 200 if user else 401)
             elif path == "/auth/google":
                 self._google_start()
@@ -635,6 +662,13 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             body = self._read_json()
+            if self.path in ("/auth/register", "/auth/login"):
+                if not _verify_turnstile(
+                        body.get("turnstile_token", ""),
+                        self.client_address[0]):
+                    return self._send_json(
+                        {"error": "Captcha check failed. "
+                                  "Please try again."}, 400)
             if self.path == "/auth/register":
                 user = auth_db.register(body.get("email", ""),
                                         body.get("password", ""),
@@ -644,6 +678,15 @@ class Handler(BaseHTTPRequestHandler):
                 user = auth_db.authenticate(body.get("email", ""),
                                             body.get("password", ""))
                 return self._login_response(user)
+            if self.path == "/auth/profile":
+                user = self._require_user()
+                if user is None:
+                    return
+                updated = auth_db.update_profile(
+                    user["id"], body.get("name", ""),
+                    body.get("college", ""), body.get("course", ""),
+                    body.get("year", ""))
+                return self._send_json({"user": updated})
             if self.path == "/auth/forgot":
                 email = (body.get("email", "") or "").strip().lower()
                 if not email:

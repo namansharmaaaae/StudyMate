@@ -113,7 +113,11 @@ class AuthDB:
                 "CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY,"
                 " user_id INTEGER NOT NULL, created_at DOUBLE PRECISION NOT NULL,"
                 " expires_at DOUBLE PRECISION NOT NULL)",
-                "ALTER TABLE users ADD COLUMN IF NOT EXISTS github_id TEXT UNIQUE"])
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS github_id TEXT UNIQUE",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS college TEXT NOT NULL DEFAULT ''",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS course TEXT NOT NULL DEFAULT ''",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS year TEXT NOT NULL DEFAULT ''",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_done INTEGER NOT NULL DEFAULT 0"])
         else:
             self.db.script([
                 "CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY"
@@ -123,17 +127,53 @@ class AuthDB:
                 "CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY,"
                 " user_id INTEGER NOT NULL REFERENCES users(id),"
                 " created_at REAL NOT NULL, expires_at REAL NOT NULL)"])
-            try:
-                self.db.execute(
-                    "ALTER TABLE users ADD COLUMN github_id TEXT UNIQUE")
-            except Exception:
-                pass  # column already exists
+            for column in (
+                    "github_id TEXT UNIQUE",
+                    "college TEXT NOT NULL DEFAULT ''",
+                    "course TEXT NOT NULL DEFAULT ''",
+                    "year TEXT NOT NULL DEFAULT ''",
+                    "profile_done INTEGER NOT NULL DEFAULT 0"):
+                try:
+                    self.db.execute(
+                        f"ALTER TABLE users ADD COLUMN {column}")
+                except Exception:
+                    pass  # column already exists
 
     # -- users ---------------------------------------------------------------
     @staticmethod
     def _public(row: dict) -> dict:
         return {"id": row["id"], "email": row["email"],
-                "name": row["name"] or row["email"].split("@")[0]}
+                "name": row["name"] or row["email"].split("@")[0],
+                "college": row.get("college") or "",
+                "course": row.get("course") or "",
+                "year": row.get("year") or "",
+                "profile_done": bool(row.get("profile_done"))}
+
+    def update_profile(self, user_id: int, name: str, college: str,
+                       course: str, year: str) -> dict:
+        name = (name or "").strip()[:80]
+        college = (college or "").strip()[:120]
+        course = (course or "").strip()[:80]
+        year = (year or "").strip()[:20]
+        if not name:
+            raise AuthError("Enter your name.")
+        if not college:
+            raise AuthError("Enter your college or school.")
+        if not course:
+            raise AuthError("Enter your course, like B.Tech CSE.")
+        if year not in ("1", "2", "3", "4", "PG", "Other"):
+            raise AuthError("Pick your year.")
+        with self._lock:
+            self.db.execute(
+                "UPDATE users SET name = ?, college = ?, course = ?,"
+                " year = ?, profile_done = 1 WHERE id = ?",
+                (name, college, course, year, user_id))
+            row = (self.db.execute(
+                "SELECT * FROM users WHERE id = ?", (user_id,))
+                or [None])[0]
+        if row is None:
+            raise AuthError("Account not found.", 404)
+        return self._public(row)
 
     def register(self, email: str, password: str, name: str = "") -> dict:
         email, name = validate_credentials(email, password, name)

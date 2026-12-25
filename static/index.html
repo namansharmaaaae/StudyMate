@@ -1132,7 +1132,14 @@
     header.shrunk .bar{padding-top:10px;padding-bottom:10px}
     header.shrunk .wordmark{font-size:17px}
     body[data-page="ask"] header{position:fixed}
+    /* Ask shell: reserve the header space inside main itself, so the
+       toolbar can never slide under the fixed header. */
+    body[data-page="ask"]:not(.auth-page){padding-top:0}
+    body[data-page="ask"] main{padding-top:68px}
+    body.auth-page .auth-side h2{
+      font-size:29px;letter-spacing:-.03em;overflow-wrap:break-word}
   }
+  header{background:var(--bg)}
   /* Continue with Google / GitHub on the dark login page: explicit
      dark-glass colours. Theme variables made them cream-on-cream
      (invisible) whenever the light theme was saved. */
@@ -1157,6 +1164,22 @@
     header .logo{width:32px;height:32px;border-radius:9px}
     header .wordmark{font-size:17px}
   }
+  /* First-login profile form */
+  .profile-card{width:min(420px,100%);max-height:92dvh;overflow-y:auto;
+    text-align:left}
+  .profile-card h2{font-size:22px}
+  .profile-card .field{margin-top:14px}
+  .field select{width:100%;border:1px solid var(--border-strong);
+    border-radius:10px;padding:10px 12px;background:var(--surface);
+    color:var(--text);font:inherit;font-size:15px;outline:none}
+  .field select:focus{border-color:var(--brand-2);
+    box-shadow:0 0 0 4px rgba(242,165,65,.16)}
+  .profile-skip{display:block;margin:14px auto 0;background:none;border:0;
+    color:var(--muted);font:inherit;font-size:14px;cursor:pointer;
+    padding:8px}
+  .profile-skip:hover{color:var(--text)}
+  #turnstile-box{display:flex;justify-content:center;margin:4px 0 14px}
+  #turnstile-box:empty{display:none}
 </style>
 </head>
 <body class="auth-page">
@@ -1209,6 +1232,40 @@
   </div>
 </div>
 
+<div class="logout-backdrop" id="profile-backdrop" hidden>
+  <div class="logout-card profile-card" role="dialog" aria-modal="true"
+       aria-labelledby="profile-title">
+    <h2 id="profile-title">Tell StudyMate about you</h2>
+    <p>One minute, one time. This helps answers match your course
+       and year.</p>
+    <form id="profile-form" onsubmit="submitProfile(event)">
+      <label class="field"><span>Your name</span>
+        <input id="pf-name" type="text" autocomplete="name"
+               placeholder="Your name" required></label>
+      <label class="field"><span>College / school</span>
+        <input id="pf-college" type="text" autocomplete="organization"
+               placeholder="e.g. Amity University Rajasthan" required></label>
+      <label class="field"><span>Course</span>
+        <input id="pf-course" type="text"
+               placeholder="e.g. B.Tech CSE" required></label>
+      <label class="field"><span>Year</span>
+        <select id="pf-year" required>
+          <option value="">Pick your year</option>
+          <option value="1">1st year</option>
+          <option value="2">2nd year</option>
+          <option value="3">3rd year</option>
+          <option value="4">4th year</option>
+          <option value="PG">Postgraduate</option>
+          <option value="Other">Other</option>
+        </select></label>
+      <button class="auth-submit" id="profile-save" type="submit"
+              style="margin-top:6px">Save and start studying</button>
+      <button type="button" class="profile-skip"
+              onclick="skipProfile()">Skip for now</button>
+    </form>
+  </div>
+</div>
+
 <nav class="corner-nav" aria-label="Features">
   <a href="#/home" data-page-link="home">Home</a>
   <a href="#/ask" data-page-link="ask">Ask</a>
@@ -1256,6 +1313,7 @@
                  placeholder="At least 8 characters"><button type="button" class="pw-eye" tabindex="-1" aria-label="Show password" onclick="togglePassword(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button></span>
           <small class="pw-hint" id="pw-hint" hidden>8-20 characters with uppercase, lowercase, a number and a special character (@ # !)</small>
         </label>
+        <div id="turnstile-box"></div>
         <button class="auth-submit" id="auth-submit" type="submit">Log in</button>
         <button type="button" class="quiet" id="auth-forgot"
                 style="margin-top:10px"
@@ -2562,6 +2620,33 @@ let authMode = 'login';
 let resetToken = '';
 let googleEnabled = false;
 let githubEnabled = false;
+let turnstileSiteKey = '';
+let turnstileToken = '';
+let turnstileWidget = null;
+function setupTurnstile(siteKey){
+  if(!siteKey || turnstileSiteKey === siteKey) return;
+  turnstileSiteKey = siteKey;
+  const render = () => {
+    if(!window.turnstile || turnstileWidget !== null) return;
+    turnstileWidget = turnstile.render('#turnstile-box', {
+      sitekey: siteKey, theme: 'dark',
+      callback: token => { turnstileToken = token; },
+      'expired-callback': () => { turnstileToken = ''; },
+      'error-callback': () => { turnstileToken = ''; }});
+  };
+  if(window.turnstile){ render(); return; }
+  const script = document.createElement('script');
+  script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js' +
+    '?render=explicit';
+  script.async = true;
+  script.onload = render;
+  document.head.append(script);
+}
+function resetTurnstile(){
+  turnstileToken = '';
+  if(window.turnstile && turnstileWidget !== null)
+    turnstile.reset(turnstileWidget);
+}
 
 function setAuthMode(mode){
   authMode = mode;
@@ -2800,13 +2885,20 @@ async function submitAuth(e){
       showAuthError(data.message || 'Password updated — log in.', true);
       return;
     }
+    if(turnstileSiteKey && !turnstileToken){
+      showPopup('Complete the captcha check first.');
+      return;
+    }
     const payload = {email: $('auth-email').value.trim(),
-                     password: $('auth-password').value};
+                     password: $('auth-password').value,
+                     turnstile_token: turnstileToken};
     if(authMode === 'register') payload.name = $('auth-name').value.trim();
     const data = await api('/auth/' + authMode, payload);
     $('auth-password').value = '';
+    resetTurnstile();
     enterApp(data.user);
   }catch(err){
+    resetTurnstile();
     showAuthError(err.message);
   }finally{
     btn.disabled = false;
@@ -2827,6 +2919,48 @@ function enterApp(user){
   loadHistory();
   requestAnimationFrame(() =>
     document.querySelectorAll('.tabs, .modes').forEach(moveGlider));
+  if(!user.profile_done &&
+     !sessionStorage.getItem('studymate-profile-skipped')){
+    $('pf-name').value = user.name || '';
+    $('pf-college').value = user.college || '';
+    $('pf-course').value = user.course || '';
+    $('pf-year').value = user.year || '';
+    const box = $('profile-backdrop');
+    box.hidden = false;
+    requestAnimationFrame(() => box.classList.add('show'));
+  }
+}
+function closeProfile(){
+  const box = $('profile-backdrop');
+  box.classList.remove('show');
+  setTimeout(() => { box.hidden = true; }, 280);
+}
+function skipProfile(){
+  sessionStorage.setItem('studymate-profile-skipped', '1');
+  closeProfile();
+}
+async function submitProfile(e){
+  e.preventDefault();
+  const btn = $('profile-save');
+  btn.disabled = true;
+  try{
+    const data = await api('/auth/profile', {
+      name: $('pf-name').value.trim(),
+      college: $('pf-college').value.trim(),
+      course: $('pf-course').value.trim(),
+      year: $('pf-year').value});
+    currentUser = data.user;
+    $('profile-name').textContent = data.user.name;
+    $('profile-avatar').textContent =
+      data.user.name.trim().charAt(0).toUpperCase();
+    closeProfile();
+    showPopup('Profile saved. Happy studying, ' +
+      data.user.name.split(' ')[0] + '.', true);
+  }catch(err){
+    showPopup(err.message || 'Could not save your profile.');
+  }finally{
+    btn.disabled = false;
+  }
 }
 function askLogout(){
   const box = $('logout-backdrop');
@@ -2870,6 +3004,7 @@ async function boot(){
     const config = await api('/auth/config');
     googleEnabled = !!config.google_enabled;
     githubEnabled = !!config.github_enabled;
+    setupTurnstile(config.turnstile_site_key || '');
     $('google-block').hidden = !googleEnabled;
     $('github-block').hidden = !githubEnabled;
     $('auth-divider').hidden = !googleEnabled;
