@@ -492,11 +492,13 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Content-Length", str(len(html)))
                 self.end_headers()
                 self.wfile.write(html)
-            elif path in ("/manifest.json", "/sw.js") or (
+            elif path in ("/manifest.json", "/sw.js", "/favicon.ico") or (
                     path.startswith("/icons/")
                     and path.endswith(".png")
                     and "/" not in path[len("/icons/"):]):
-                if path.startswith("/icons/"):
+                if path == "/favicon.ico":
+                    data = icons.icon_bytes("icon-32.png")
+                elif path.startswith("/icons/"):
                     data = icons.icon_bytes(path[len("/icons/"):])
                     if data is None:
                         self._send_json({"error": "not found"}, 404)
