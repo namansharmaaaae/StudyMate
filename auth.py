@@ -112,7 +112,8 @@ class AuthDB:
                 " created_at DOUBLE PRECISION NOT NULL)",
                 "CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY,"
                 " user_id INTEGER NOT NULL, created_at DOUBLE PRECISION NOT NULL,"
-                " expires_at DOUBLE PRECISION NOT NULL)"])
+                " expires_at DOUBLE PRECISION NOT NULL)",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS github_id TEXT UNIQUE"])
         else:
             self.db.script([
                 "CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY"
@@ -122,6 +123,11 @@ class AuthDB:
                 "CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY,"
                 " user_id INTEGER NOT NULL REFERENCES users(id),"
                 " created_at REAL NOT NULL, expires_at REAL NOT NULL)"])
+            try:
+                self.db.execute(
+                    "ALTER TABLE users ADD COLUMN github_id TEXT UNIQUE")
+            except Exception:
+                pass  # column already exists
 
     # -- users ---------------------------------------------------------------
     @staticmethod
@@ -178,6 +184,36 @@ class AuthDB:
                         " WHERE id = ?",
                         (google_sub, (name or "").strip()[:80], user_id))
             row = (self.db.execute("SELECT * FROM users WHERE id = ?", (user_id,)) or [None])[0]
+        return self._public(row)
+
+    def upsert_github_user(self, github_id: str, email: str,
+                           name: str = "") -> dict:
+        email = (email or "").strip().lower()
+        if not github_id or not _EMAIL_RE.match(email):
+            raise AuthError("GitHub did not return a usable account.", 400)
+        with self._lock:
+            row = (self.db.execute(
+                "SELECT * FROM users WHERE github_id = ?", (github_id,))
+                or [None])[0]
+            if row is None:
+                row = (self.db.execute(
+                    "SELECT * FROM users WHERE email = ?", (email,))
+                    or [None])[0]
+            if row is None:
+                user_id = self.db.insert_id(
+                    "INSERT INTO users (email, name, github_id, created_at)"
+                    " VALUES (?, ?, ?, ?)",
+                    (email, (name or "").strip()[:80], github_id,
+                     time.time()))
+            else:
+                user_id = row["id"]
+                self.db.execute(
+                    "UPDATE users SET github_id = ?,"
+                    " name = CASE WHEN name = '' THEN ? ELSE name END"
+                    " WHERE id = ?",
+                    (github_id, (name or "").strip()[:80], user_id))
+            row = (self.db.execute(
+                "SELECT * FROM users WHERE id = ?", (user_id,)) or [None])[0]
         return self._public(row)
 
     # -- sessions --------------------------------------------------------------
@@ -361,3 +397,60 @@ def google_exchange_code(code: str, redirect_uri: str) -> dict:
     if not profile.get("email_verified", True):
         raise AuthError("That Google email is not verified.", 400)
     return profile
+
+
+# -- GitHub OAuth ----------------------------------------------------------------
+
+def github_enabled() -> bool:
+    return bool(os.environ.get("GITHUB_CLIENT_ID")
+                and os.environ.get("GITHUB_CLIENT_SECRET"))
+
+
+def github_auth_url(redirect_uri: str, state: str) -> str:
+    params = {
+        "client_id": os.environ["GITHUB_CLIENT_ID"],
+        "redirect_uri": redirect_uri,
+        "scope": "read:user user:email",
+        "state": state,
+    }
+    return ("https://github.com/login/oauth/authorize?"
+            + urllib.parse.urlencode(params))
+
+
+def github_exchange_code(code: str, redirect_uri: str) -> dict:
+    """Swap the code for a token, then fetch profile + verified email."""
+    body = urllib.parse.urlencode({
+        "code": code,
+        "client_id": os.environ["GITHUB_CLIENT_ID"],
+        "client_secret": os.environ["GITHUB_CLIENT_SECRET"],
+        "redirect_uri": redirect_uri,
+    }).encode()
+    request = urllib.request.Request(
+        "https://github.com/login/oauth/access_token", data=body,
+        headers={"Content-Type": "application/x-www-form-urlencoded",
+                 "Accept": "application/json",
+                 "User-Agent": "StudyMate/1.0"})
+    with urllib.request.urlopen(request, timeout=20) as response:
+        tokens = json.loads(response.read())
+    access_token = tokens.get("access_token")
+    if not access_token:
+        raise AuthError("GitHub sign-in failed. Try again.", 400)
+    headers = {"Authorization": f"Bearer {access_token}",
+               "Accept": "application/vnd.github+json",
+               "User-Agent": "StudyMate/1.0"}
+    request = urllib.request.Request("https://api.github.com/user",
+                                     headers=headers)
+    with urllib.request.urlopen(request, timeout=20) as response:
+        profile = json.loads(response.read())
+    email = profile.get("email") or ""
+    if not email:
+        request = urllib.request.Request(
+            "https://api.github.com/user/emails", headers=headers)
+        with urllib.request.urlopen(request, timeout=20) as response:
+            emails = json.loads(response.read())
+        for entry in emails:
+            if entry.get("primary") and entry.get("verified"):
+                email = entry.get("email", "")
+                break
+    return {"id": str(profile.get("id", "")), "email": email,
+            "name": profile.get("name") or profile.get("login", "")}

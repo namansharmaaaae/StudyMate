@@ -438,16 +438,22 @@ class Handler(BaseHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(html)
             elif path == "/auth/config":
-                self._send_json({"google_enabled": auth.google_enabled()})
+                self._send_json({"google_enabled": auth.google_enabled(),
+                                 "github_enabled": auth.github_enabled()})
             elif path == "/auth/me":
                 user = self._current_user()
                 self._send_json({"user": user,
-                                 "google_enabled": auth.google_enabled()},
+                                 "google_enabled": auth.google_enabled(),
+                                 "github_enabled": auth.github_enabled()},
                                 200 if user else 401)
             elif path == "/auth/google":
                 self._google_start()
             elif path == "/auth/google/callback":
                 self._google_callback(query)
+            elif path == "/auth/github":
+                self._github_start()
+            elif path == "/auth/github/callback":
+                self._github_callback(query)
             elif path.startswith("/api/"):
                 user = self._require_user()
                 if user is not None:
@@ -495,6 +501,56 @@ class Handler(BaseHTTPRequestHandler):
                 profile.get("name", ""))
         except Exception:
             return fail("Google sign-in failed. Try again.")
+        token = auth_db.create_session(user["id"])
+        self.send_response(302)
+        self.send_header("Location", "/")
+        self.send_header("Set-Cookie", self._cookie_header(
+            auth.SESSION_COOKIE, token, auth.SESSION_TTL_SECONDS))
+        self.send_header("Set-Cookie", self._cookie_header(
+            "studymate_oauth_state", "", 0))
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def _github_redirect_uri(self) -> str:
+        override = os.environ.get("GITHUB_REDIRECT_URI")
+        if override:
+            return override
+        proto = "https" if self._is_https() else "http"
+        host = self.headers.get("Host", "localhost:8000")
+        return f"{proto}://{host}/auth/github/callback"
+
+    def _github_start(self) -> None:
+        if not auth.github_enabled():
+            return self._redirect("/?auth_error=" + quote(
+                "GitHub sign-in is not configured on this server yet."))
+        state = secrets.token_urlsafe(24)
+        url = auth.github_auth_url(self._github_redirect_uri(), state)
+        self._redirect(url, headers={"Set-Cookie": self._cookie_header(
+            "studymate_oauth_state", state, 600)})
+
+    def _github_callback(self, query: dict) -> None:
+        def fail(message: str) -> None:
+            self._redirect("/?auth_error=" + quote(message))
+
+        if not auth.github_enabled():
+            return fail("GitHub sign-in is not configured on this server yet.")
+        if query.get("error"):
+            return fail("GitHub sign-in was cancelled.")
+        state = query.get("state", [""])[0]
+        expected = self._cookies().get("studymate_oauth_state", "")
+        if not state or not secrets.compare_digest(state, expected):
+            return fail("GitHub sign-in could not be verified. Try again.")
+        code = query.get("code", [""])[0]
+        if not code:
+            return fail("GitHub sign-in failed. Try again.")
+        try:
+            profile = auth.github_exchange_code(
+                code, self._github_redirect_uri())
+            user = auth_db.upsert_github_user(
+                profile.get("id", ""), profile.get("email", ""),
+                profile.get("name", ""))
+        except Exception:
+            return fail("GitHub sign-in failed. Try again.")
         token = auth_db.create_session(user["id"])
         self.send_response(302)
         self.send_header("Location", "/")

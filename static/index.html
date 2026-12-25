@@ -956,8 +956,12 @@
           Continue with Google
         </a>
       </div>
-      <button type="button" class="quiet" id="neon-signup-btn" style="display:block;margin:14px auto 0"
-              onclick="neonSignUp()">Create account with Neon Auth</button>
+      <div id="github-block" hidden>
+        <a class="google-btn" href="/auth/github" style="margin-top:10px">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.55v-2.17c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.19 1.76 1.19 1.03 1.76 2.69 1.25 3.35.96.1-.75.4-1.25.72-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.25 1.28.41.35.77.35 1.54v2.29c0 .3.2.67.8.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>
+          Continue with GitHub
+        </a>
+      </div>
       <p class="auth-note">Each account has its own private library —
         nobody else can see your documents.</p>
     </div>
@@ -2175,6 +2179,7 @@ let currentUser = null;
 let authMode = 'login';
 let resetToken = '';
 let googleEnabled = false;
+let githubEnabled = false;
 
 function setAuthMode(mode){
   authMode = mode;
@@ -2196,6 +2201,7 @@ function setAuthMode(mode){
     mode === 'login' ? 'current-password' : 'new-password';
   $('pw-hint').hidden = mode === 'login';
   $('google-block').hidden = resetting || !googleEnabled;
+  $('github-block').hidden = resetting || !githubEnabled;
   $('auth-divider').hidden = resetting || !googleEnabled;
   if(!resetting && $('auth-step-code')){
     $('auth-form').hidden = false;
@@ -2232,28 +2238,6 @@ function passwordProblem(pw){
   return '';
 }
 
-const NEON_AUTH_BASE_URL = 'https://ep-bold-sea-bi6wzh0w.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth';
-async function neonSignUp(){
-  const email = $('auth-email').value.trim();
-  const password = $('auth-password').value;
-  const name = $('auth-name').value.trim() || email.split('@')[0];
-  if(!email){ showPopup('Enter your email first, then tap Create account with Neon Auth.'); $('auth-email').focus(); return; }
-  const problem = passwordProblem(password);
-  if(problem){ showPopup(problem); $('auth-password').focus(); return; }
-  const btn = $('neon-signup-btn');
-  btn.disabled = true; btn.textContent = 'Creating Neon account…';
-  try{
-    const r = await fetch(NEON_AUTH_BASE_URL + '/sign-up/email', {
-      method:'POST', credentials:'include',
-      headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({email, password, name,
-        callbackURL: location.origin + '/'})});
-    const data = await r.json().catch(() => ({}));
-    if(!r.ok) throw new Error(data.message || 'Neon sign-up failed. Try again.');
-    showPopup('Neon Auth account created for ' + email + '. Now log in above.', true);
-  }catch(err){ showPopup(err.message); }
-  finally{ btn.disabled = false; btn.textContent = 'Create account with Neon Auth'; }
-}
 
 let resetEmail = '';
 function showAuthStep(step){
@@ -2264,6 +2248,7 @@ function showAuthStep(step){
   $('auth-step-code').hidden = step !== 'code';
   $('auth-step-newpass').hidden = step !== 'newpass';
   $('google-block').hidden = !login || !googleEnabled;
+  $('github-block').hidden = !login || !githubEnabled;
   $('auth-divider').hidden = !login || !googleEnabled;
   $('auth-title').textContent =
     step === 'code' ? 'Check your email'
@@ -2492,7 +2477,9 @@ async function boot(){
   try{
     const config = await api('/auth/config');
     googleEnabled = !!config.google_enabled;
+    githubEnabled = !!config.github_enabled;
     $('google-block').hidden = !googleEnabled;
+    $('github-block').hidden = !githubEnabled;
     $('auth-divider').hidden = !googleEnabled;
     if(!googleEnabled){
       $('auth-title').textContent = 'Welcome back';
