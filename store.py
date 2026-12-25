@@ -33,6 +33,7 @@ class Store:
             "srs": {},         # card_id -> SM-2 schedule
             "progress": {},    # topic -> {attempts, correct}
             "chats": [],       # [{id,title,messages:[{role,content}]}]
+            "current_chat_id": None,
         }
         self.load()
 

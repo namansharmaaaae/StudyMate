@@ -479,8 +479,18 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json({"error": "Please log in first."}, 401)
         return user
 
+    @staticmethod
+    def _is_admin(user) -> bool:
+        if not user:
+            return False
+        admins = os.environ.get(
+            "ADMIN_EMAILS", "naman.2004.sh@gmail.com")
+        return user.get("email", "").lower() in {
+            e.strip().lower() for e in admins.split(",") if e.strip()}
+
     def _login_response(self, user: dict, status: int = 200) -> None:
         token = auth_db.create_session(user["id"])
+        user = {**user, "is_admin": self._is_admin(user)}
         self._send_json({"user": user}, status,
                         headers=self._session_cookie(token))
 
@@ -545,6 +555,8 @@ class Handler(BaseHTTPRequestHandler):
                                  "turnstile_site_key": _turnstile_site_key()})
             elif path == "/auth/me":
                 user = self._current_user()
+                if user:
+                    user = {**user, "is_admin": self._is_admin(user)}
                 self._send_json({"user": user,
                                  "google_enabled": auth.google_enabled(),
                                  "github_enabled": auth.github_enabled(),
@@ -715,6 +727,28 @@ class Handler(BaseHTTPRequestHandler):
                 store.state["history"] = chat["messages"][-40:]
                 store.save()
             self._send_json({"chat": chat})
+        elif path == "/api/admin":
+            if not self._is_admin(self._current_user()):
+                self._send_json({"error": "Admins only."}, 403)
+                return
+            users = []
+            total_chats = total_questions = 0
+            for u in auth_db.list_users():
+                state = workspace_for(u["id"]).store.state
+                chats = state.get("chats", [])
+                questions = sum(
+                    1 for c in chats for m in c.get("messages", [])
+                    if m.get("role") == "user")
+                total_chats += len(chats)
+                total_questions += questions
+                users.append({**u, "chats": len(chats),
+                              "questions": questions})
+            self._send_json({
+                "users": users,
+                "totals": {"users": len(users), "chats": total_chats,
+                           "questions": total_questions,
+                           **auth_db.admin_counts()},
+                "observability": guardrails.METRICS.snapshot()})
         elif path == "/api/progress":
             self._send_json(workspace.progress.report())
         elif path == "/api/export":

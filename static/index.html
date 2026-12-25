@@ -1267,6 +1267,17 @@
   .shared-cta{display:block;text-align:center;text-decoration:none;
     margin-top:28px}
   body[data-page="shared"] .corner-nav{display:none}
+  .admin-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+  .admin-card{background:var(--surface);border:1px solid var(--border);
+    border-radius:16px;padding:16px}
+  .admin-card b{display:block;font-size:26px;font-family:Fraunces,serif}
+  .admin-card span{color:var(--muted);font-size:13px}
+  .admin-h2{font-family:Fraunces,serif;font-size:20px;margin:26px 0 10px}
+  .admin-row{display:flex;justify-content:space-between;gap:12px;
+    padding:12px 2px;border-bottom:1px solid var(--border)}
+  .admin-row small{display:block;color:var(--muted)}
+  .admin-row .nums{text-align:right;white-space:nowrap;color:var(--muted);
+    font-size:13px}
   .profile-open{display:flex;align-items:center;gap:9px;background:none;
     border:0;padding:4px 6px;margin:-4px -6px;border-radius:12px;
     cursor:pointer;color:inherit;font:inherit;text-align:left}
@@ -1292,6 +1303,8 @@
         <span class="avatar" id="profile-avatar">S</span>
         <span class="who"><b id="profile-name"></b><span id="profile-email"></span></span>
       </button>
+      <button type="button" class="quiet" id="admin-btn" hidden
+              onclick="location.hash='#/admin'">Admin</button>
       <button type="button" class="quiet" onclick="askLogout()">Log out</button>
     </div>
   </div>
@@ -1378,6 +1391,18 @@
     <h1 id="shared-title">Shared chat</h1>
     <div id="shared-messages"></div>
     <a class="auth-submit shared-cta" href="#/ask">Ask your own question</a>
+  </div>
+</section>
+
+<section id="view-admin" class="view" hidden>
+  <div class="shared-wrap">
+    <p class="shared-eyebrow">StudyMate admin</p>
+    <h1>Dashboard</h1>
+    <div id="admin-totals" class="admin-grid"></div>
+    <h2 class="admin-h2">Users</h2>
+    <div id="admin-users"></div>
+    <h2 class="admin-h2">This server session</h2>
+    <div id="admin-obs"></div>
   </div>
 </section>
 
@@ -2611,6 +2636,11 @@ function route(){
   }
   $('view-shared').hidden = true;
   if(!currentUser){ showAuth(); return; }
+  if(location.hash === '#/admin'){
+    showAdmin();
+    return;
+  }
+  $('view-admin').hidden = true;
   document.body.classList.remove('auth-page');
   $('view-auth').hidden = true;
   const key = (location.hash.replace('#/', '') || 'home').toLowerCase();
@@ -3130,6 +3160,7 @@ function enterApp(user){
   $('profile-avatar').textContent = (user.name || user.email || 'S')
     .trim().charAt(0).toUpperCase();
   $('profile').hidden = false;
+  $('admin-btn').hidden = !user.is_admin;
   $('view-auth').hidden = true;
   if(!location.hash) location.hash = '#/home';
   route();
@@ -3259,6 +3290,42 @@ async function showShared(token){
     $('shared-title').textContent = 'This link is not valid';
     $('shared-messages').innerHTML =
       '<p class="empty">The chat may have been removed.</p>';
+  }
+}
+async function showAdmin(){
+  document.body.classList.remove('auth-page');
+  document.body.dataset.page = 'admin';
+  $('view-auth').hidden = true;
+  $('view-home').hidden = true;
+  $('view-app').hidden = true;
+  $('view-admin').hidden = false;
+  window.scrollTo(0, 0);
+  try{
+    const data = await api('/api/admin');
+    const t = data.totals;
+    $('admin-totals').innerHTML = [
+      [t.users, 'Users'], [t.questions, 'Questions asked'],
+      [t.chats, 'Chats'], [t.shared_chats, 'Share links'],
+      [t.active_sessions, 'Active sessions'],
+    ].map(([n, label]) =>
+      `<div class="admin-card"><b>${n}</b><span>${label}</span></div>`
+    ).join('');
+    $('admin-users').innerHTML = data.users.map(u => `
+      <div class="admin-row">
+        <div><b>${esc(u.name)}</b>
+          <small>${esc(u.email)}${u.course ? ' · ' + esc(u.course) : ''}${u.year ? ' · Year ' + esc(u.year) : ''}${u.college ? ' · ' + esc(u.college) : ''}</small></div>
+        <div class="nums">${u.questions} questions<br>${u.chats} chats</div>
+      </div>`).join('') || '<p class="empty">No users yet.</p>';
+    const obs = data.observability || {};
+    const counters = obs.counters || obs;
+    $('admin-obs').innerHTML = Object.entries(counters)
+      .filter(([, v]) => typeof v === 'number')
+      .map(([k, v]) => `<div class="admin-row"><div>${esc(k)}</div>
+        <div class="nums">${v}</div></div>`).join('')
+      || '<p class="empty">Nothing yet this session.</p>';
+  }catch(err){
+    $('admin-totals').innerHTML =
+      '<p class="empty">Admins only.</p>';
   }
 }
 async function boot(){

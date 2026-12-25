@@ -471,6 +471,21 @@ class AuthDB:
         return {"title": rows[0]["title"],
                 "messages": _json.loads(rows[0]["messages"])}
 
+    def list_users(self) -> list[dict]:
+        rows = self.db.execute(
+            "SELECT * FROM users ORDER BY id")
+        return [self._public(r) for r in rows]
+
+    def admin_counts(self) -> dict:
+        self._shared_table()
+        shared = self.db.execute(
+            "SELECT COUNT(*) AS n FROM shared_chats")
+        sessions = self.db.execute(
+            "SELECT COUNT(*) AS n FROM sessions WHERE expires_at > ?",
+            (time.time(),))
+        return {"shared_chats": shared[0]["n"] if shared else 0,
+                "active_sessions": sessions[0]["n"] if sessions else 0}
+
     def delete_session(self, token: str | None) -> None:
         if not token:
             return
