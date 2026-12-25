@@ -25,6 +25,8 @@ import urllib.request
 from collections import Counter
 from dataclasses import dataclass, field
 
+import guardrails
+
 STOPWORDS = set(
     """a an the and or but if then else when while of at by for with about
     against between into through during before after above below to from up
@@ -395,6 +397,68 @@ class StudyAssistant:
             history: list[dict] | None = None, mode: str = "standard",
             lang: str = "original", source_id: str | None = None,
             on_token=None, user_name: str = "") -> dict:
+        """Guardrailed entry: classify -> cache -> answer -> redact.
+
+        Identity/greeting/jailbreak never reach the LLM (no bill for
+        10,000 morning "hi"s). Near-duplicate questions hit the
+        semantic cache. Simple questions route to the small model.
+        Every request emits one observability event.
+        """
+        import time as _time
+        started = _time.time()
+        label = guardrails.classify(question)
+        guardrails.METRICS.incr(f"classify.{label}")
+        canned = {"identity": guardrails.STUDYMATE_SUMMARY,
+                  "greeting": guardrails.GREETING_ANSWER,
+                  "jailbreak": guardrails.JAILBREAK_ANSWER}.get(label)
+        if canned is not None:
+            if on_token:
+                for word in canned.split(" "):
+                    on_token(word + " ")
+            result = {"answer": canned, "citations": [], "mode": label,
+                      "confidence": None, "answer_mode": "guardrail",
+                      "image": None}
+            self._observe(label, started, cache="bypass", model=None)
+            return result
+        scope = "|".join([mode, lang, source_id or "",
+                          ",".join(sorted(
+                              f"{d.doc_id}:{len(d.pages)}"
+                              for d in self.documents.values()))])
+        if not history:
+            cached = guardrails.CACHE.get(question, scope)
+            if cached is not None:
+                guardrails.METRICS.incr("cache.hit")
+                if on_token:
+                    on_token(cached.get("answer", ""))
+                self._observe(label, started, cache="hit", model=None)
+                return cached
+            guardrails.METRICS.incr("cache.miss")
+        self._route = "small" if label == "simple" else "big"
+        result = self._ask_inner(question, top_k=top_k, history=history,
+                                 mode=mode, lang=lang,
+                                 source_id=source_id, on_token=on_token,
+                                 user_name=user_name)
+        answer, redactions = guardrails.redact(result.get("answer", ""))
+        if redactions:
+            guardrails.METRICS.incr("pii.redacted", redactions)
+            result = {**result, "answer": answer}
+        if not history and result.get("mode") in ("llm", "general"):
+            guardrails.CACHE.put(question, scope, result)
+        self._observe(label, started, cache="miss",
+                      model=getattr(self, "_last_model", None))
+        return result
+
+    @staticmethod
+    def _observe(label, started, cache, model):
+        import time as _time
+        guardrails.METRICS.observe({
+            "label": label, "cache": cache, "model": model,
+            "latency_ms": round((_time.time() - started) * 1000, 1)})
+
+    def _ask_inner(self, question: str, top_k: int = 8,
+            history: list[dict] | None = None, mode: str = "standard",
+            lang: str = "original", source_id: str | None = None,
+            on_token=None, user_name: str = "") -> dict:
         """Answer a question, optionally scoped to one source document
         (e.g. a single YouTube lecture) and translated into `lang`."""
         import translate as tr
@@ -718,7 +782,8 @@ class StudyAssistant:
         context = "\n\n".join(f"[{c.citation}]\n{c.text}" for c, _, _d in hits)
         messages = [
             {"role": "system",
-             "content": "You are a study assistant answering from the "
+             "content": guardrails.SYSTEM_PROMPT
+                        + "Answer from the "
                         "student's own notes, provided below. Read them "
                         "and answer the question directly, in your own "
                         "words, the way a good teacher would explain it. "
@@ -773,13 +838,22 @@ class StudyAssistant:
         ]
         key_name, url, default_model = next(
             p for p in providers if os.environ.get(p[0]))
+        small_models = {"GROQ_API_KEY": "llama-3.1-8b-instant",
+                        "XAI_API_KEY": "grok-3-mini",
+                        "OPENAI_API_KEY": "gpt-4o-mini"}
+        routed = default_model
+        if getattr(self, "_route", "big") == "small":
+            routed = os.environ.get("LLM_MODEL_SMALL") or \
+                small_models.get(key_name, default_model)
         payload = {
             "model": os.environ.get("LLM_MODEL")
-                     or os.environ.get("OPENAI_MODEL", default_model),
+                     or os.environ.get("OPENAI_MODEL", routed),
             "messages": messages,
             "temperature": 0.2,
             "stream": bool(on_token),
         }
+        self._last_model = payload["model"]
+        guardrails.METRICS.incr(f"model.{payload['model']}")
         if payload["model"].startswith("openai/gpt-oss"):
             # Reasoning model: keep thinking short so answers start
             # fast and reasoning tokens don't eat the output budget.

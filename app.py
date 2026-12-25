@@ -40,6 +40,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
 import auth
+import guardrails
 import ingest
 import study
 from rag import StudyAssistant
@@ -88,6 +89,7 @@ class Workspace:
     def stats(self) -> dict:
         self.expire_documents()
         return {**self.assistant.stats(),
+                "observability": guardrails.METRICS.snapshot(),
                 "history_length": len(self.store.state["history"]),
                 "progress": self.progress.report()}
 
