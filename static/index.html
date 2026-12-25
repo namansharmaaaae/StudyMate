@@ -1130,7 +1130,7 @@
   @media(max-width:640px){
     body:not(.auth-page){padding-top:58px}
     header.shrunk .bar{padding-top:10px;padding-bottom:10px}
-    header.shrunk .wordmark{font-size:16px}
+    header.shrunk .wordmark{font-size:17px}
     body[data-page="ask"] header{position:fixed}
   }
   /* Continue with Google / GitHub on the dark login page: explicit
@@ -1141,17 +1141,34 @@
     border:1px solid rgba(255,248,236,.32);font-weight:600}
   body.auth-page .google-btn:hover{
     background:rgba(255,248,236,.16);border-color:rgba(255,248,236,.5)}
+  /* Header composition: logo + wordmark as one brand unit, calm
+     spacing, nothing hodgepodge. Upload lives in the composer +. */
+  .brand{display:flex;align-items:center;gap:10px;flex:none}
+  header .logo{
+    width:34px;height:34px;border-radius:10px;flex:none;
+    display:grid;place-items:center;color:#fff8ec;
+    background:linear-gradient(135deg,var(--brand-2),var(--brand));
+    box-shadow:0 6px 16px -6px rgba(228,87,46,.55)}
+  header .wordmark{line-height:1}
+  header .profile{margin-left:4px}
+  @media(max-width:640px){
+    header .bar{padding:10px 14px;gap:8px}
+    .brand{gap:8px}
+    header .logo{width:32px;height:32px;border-radius:9px}
+    header .wordmark{font-size:17px}
+  }
 </style>
 </head>
 <body class="auth-page">
 
 <header>
   <div class="bar">
-    <div class="wordmark">StudyMate</div>
+    <div class="brand">
+      <div class="logo"><svg viewBox="0 0 24 24" width="58%" height="58%" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8c-2-1.6-5-2-9-1.5V19c4-.5 7 0 9 1.5 2-1.5 5-2 9-1.5V6.5C17 6 14 6.4 12 8zM12 8v12.5"/><path d="M12 2v2.5"/></svg></div>
+      <div class="wordmark">StudyMate</div>
+    </div>
     <div class="spacer"></div>
     <button type="button" class="theme-btn top" id="theme-btn" onclick="toggleTheme()" title="Day / night">🌙</button>
-    <button type="button" class="ghost" onclick="$('file').click()"
-            title="Upload notes (PDF, DOCX, photo…)">+ Upload</button>
     <div class="profile" id="profile" hidden>
       <div class="avatar" id="profile-avatar">S</div>
       <div class="who"><b id="profile-name"></b><span id="profile-email"></span></div>
