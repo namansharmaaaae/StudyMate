@@ -519,6 +519,14 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Cache-Control", "public, max-age=86400")
                 self.end_headers()
                 self.wfile.write(data)
+            elif path.startswith("/api/shared/"):
+                shared = auth_db.get_shared_chat(
+                    path[len("/api/shared/"):])
+                if shared is None:
+                    self._send_json({"error": "This share link is "
+                                              "not valid."}, 404)
+                else:
+                    self._send_json(shared)
             elif path == "/auth/config":
                 self._send_json({"google_enabled": auth.google_enabled(),
                                  "github_enabled": auth.github_enabled(),
@@ -908,6 +916,20 @@ class Handler(BaseHTTPRequestHandler):
             store.state["history"] = []
             store.save()
             self._send_json({"chat": chat})
+        elif self.path == "/api/chats/share":
+            chats = store.state.get("chats", [])
+            chat = chats[0] if chats else None
+            if not chat or not chat.get("messages"):
+                self._send_json(
+                    {"error": "Ask something first, then share "
+                              "the chat."}, 400)
+                return
+            user = self._current_user() or {}
+            token = auth_db.create_shared_chat(
+                user.get("id", 0), chat.get("title", "Shared chat"),
+                chat["messages"])
+            self._send_json({"token": token,
+                             "path": f"/#/shared/{token}"})
         elif self.path == "/api/history/clear":
             store.state["history"] = []
             store.save()

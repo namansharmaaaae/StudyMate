@@ -145,6 +145,20 @@ class TestAuthAndIsolation(unittest.TestCase):
         self.assertEqual(status, 400)
         self.assertIsNone(app.auth_db.create_login_otp("nobody@example.com"))
 
+    def test_shared_chat_link_is_public(self):
+        token = app.auth_db.create_shared_chat(
+            1, "Photosynthesis",
+            [{"role": "user", "content": "What is photosynthesis?"},
+             {"role": "assistant", "content": "Plants make food."}])
+        status, data, _ = self.client().request(
+            "GET", f"/api/shared/{token}")
+        self.assertEqual(status, 200)
+        self.assertEqual(data["title"], "Photosynthesis")
+        self.assertEqual(len(data["messages"]), 2)
+        status, _, _ = self.client().request(
+            "GET", "/api/shared/not-a-real-token")
+        self.assertEqual(status, 404)
+
     def test_turnstile_inert_without_secret(self):
         self.assertTrue(app._verify_turnstile(""))
         status, data, _ = self.client().request("GET", "/auth/config")

@@ -433,6 +433,44 @@ class AuthDB:
             (rows[0]["user_id"],))
         return True
 
+    def _shared_table(self) -> None:
+        self.db.execute(
+            "CREATE TABLE IF NOT EXISTS shared_chats ("
+            "token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL,"
+            " title TEXT NOT NULL, messages TEXT NOT NULL,"
+            " created_at DOUBLE PRECISION NOT NULL)" if self.db.pg else
+            "CREATE TABLE IF NOT EXISTS shared_chats ("
+            "token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL,"
+            " title TEXT NOT NULL, messages TEXT NOT NULL,"
+            " created_at REAL NOT NULL)")
+
+    def create_shared_chat(self, user_id: int, title: str,
+                           messages: list) -> str:
+        """Snapshot a chat behind an unguessable link. Anyone with
+        the link can read it; only the hash is stored."""
+        import json as _json
+        token = secrets.token_urlsafe(24)
+        self._shared_table()
+        self.db.execute(
+            "INSERT INTO shared_chats (token_hash, user_id, title,"
+            " messages, created_at) VALUES (?, ?, ?, ?, ?)",
+            (_token_hash(token), user_id, (title or "Shared chat")[:120],
+             _json.dumps(messages[-60:]), time.time()))
+        return token
+
+    def get_shared_chat(self, token: str) -> dict | None:
+        import json as _json
+        if not token:
+            return None
+        self._shared_table()
+        rows = self.db.execute(
+            "SELECT title, messages FROM shared_chats"
+            " WHERE token_hash = ?", (_token_hash(token),))
+        if not rows:
+            return None
+        return {"title": rows[0]["title"],
+                "messages": _json.loads(rows[0]["messages"])}
+
     def delete_session(self, token: str | None) -> None:
         if not token:
             return

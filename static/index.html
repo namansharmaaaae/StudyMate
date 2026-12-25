@@ -1260,6 +1260,13 @@
     body.auth-page .auth-side{
       padding-top:calc(26px + env(safe-area-inset-top,0px))}
   }
+  .shared-wrap{max-width:760px;margin:0 auto;padding:28px 18px 90px}
+  .shared-eyebrow{letter-spacing:.14em;text-transform:uppercase;
+    font-size:12px;color:var(--muted);margin:0 0 6px}
+  .shared-wrap h1{font-family:Fraunces,serif;font-size:30px;margin:0 0 22px}
+  .shared-cta{display:block;text-align:center;text-decoration:none;
+    margin-top:28px}
+  body[data-page="shared"] .corner-nav{display:none}
   .profile-open{display:flex;align-items:center;gap:9px;background:none;
     border:0;padding:4px 6px;margin:-4px -6px;border-radius:12px;
     cursor:pointer;color:inherit;font:inherit;text-align:left}
@@ -1364,6 +1371,15 @@
     </form>
   </div>
 </div>
+
+<section id="view-shared" class="view" hidden>
+  <div class="shared-wrap">
+    <p class="shared-eyebrow">Shared from StudyMate</p>
+    <h1 id="shared-title">Shared chat</h1>
+    <div id="shared-messages"></div>
+    <a class="auth-submit shared-cta" href="#/ask">Ask your own question</a>
+  </div>
+</section>
 
 <nav class="corner-nav" aria-label="Features">
   <a href="#/home" data-page-link="home">Home</a>
@@ -1571,6 +1587,7 @@
           <button type="button" data-mode="exam">Exam answer</button>
           <button type="button" data-mode="oneliner">One-liner</button>
         </div>
+        <button type="button" class="opt-btn" onclick="shareChat()">Share</button>
         <button type="button" class="opt-btn" aria-expanded="false" onclick="this.setAttribute('aria-expanded', document.getElementById('tab-chat').classList.toggle('show-opts'))">Options</button>
       </div>
       <div class="doc-strip" id="doc-strip" aria-label="Your uploaded notes"></div>
@@ -2587,6 +2604,12 @@ const ROUTE_NAME = {chat:'ask', summary:'remember', cards:'remember',
                     quiz:'remember', mock:'remember'};
 function go(tab){ location.hash = '#/' + (ROUTE_NAME[tab] || tab); }
 function route(){
+  const sharedMatch = location.hash.match(/^#\/shared\/(.+)$/);
+  if(sharedMatch){
+    showShared(decodeURIComponent(sharedMatch[1]));
+    return;
+  }
+  $('view-shared').hidden = true;
   if(!currentUser){ showAuth(); return; }
   document.body.classList.remove('auth-page');
   $('view-auth').hidden = true;
@@ -3192,12 +3215,63 @@ async function logout(){
   $('status').textContent = '';
   showAuth();
 }
+async function shareChat(){
+  try{
+    const data = await api('/api/chats/share', {});
+    const url = location.origin + data.path;
+    if(navigator.share){
+      await navigator.share({title: 'StudyMate chat', url});
+    }else{
+      await navigator.clipboard.writeText(url);
+      showPopup('Share link copied. Anyone with the link can '
+        + 'read this chat.', true);
+    }
+  }catch(err){
+    if(err && err.name === 'AbortError') return;
+    showPopup(err.message || 'Could not create a share link.');
+  }
+}
+async function showShared(token){
+  document.body.classList.remove('auth-page');
+  document.body.dataset.page = 'shared';
+  $('view-auth').hidden = true;
+  $('view-home').hidden = true;
+  $('view-app').hidden = true;
+  $('view-shared').hidden = false;
+  try{
+    const data = await api('/api/shared/' + encodeURIComponent(token));
+    $('shared-title').textContent = data.title || 'Shared chat';
+    const box = $('shared-messages');
+    box.innerHTML = '';
+    (data.messages || []).forEach(m => {
+      const div = document.createElement('div');
+      div.className = 'msg ' + (m.role === 'user' ? 'user' : 'bot');
+      if(m.role === 'user'){
+        div.textContent = m.content;
+      }else{
+        div.innerHTML = '<div class="who">StudyMate</div>'
+          + '<div class="answer-body">'
+          + formatAnswer(m.content || '') + '</div>';
+      }
+      box.append(div);
+    });
+  }catch(err){
+    $('shared-title').textContent = 'This link is not valid';
+    $('shared-messages').innerHTML =
+      '<p class="empty">The chat may have been removed.</p>';
+  }
+}
 async function boot(){
   const params = new URLSearchParams(location.search);
   const authError = params.get('auth_error');
   if(authError) history.replaceState(null, '', location.pathname + location.hash);
   // Password-reset links arrive as #/reset?token=... — capture the
   // token and show the set-new-password form instead of the app.
+  const sharedMatch = location.hash.match(/^#\/shared\/(.+)$/);
+  if(sharedMatch){
+    showShared(decodeURIComponent(sharedMatch[1]));
+    return;
+  }
   const resetMatch = location.hash.match(/^#\/reset\?token=(.+)$/);
   if(resetMatch){
     resetToken = decodeURIComponent(resetMatch[1]);
