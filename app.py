@@ -233,6 +233,14 @@ def _send_reset_email(email: str, token: str) -> bool:
         return False
 
 
+def _current_chat(state):
+    """The chat open in the window, not just the newest one."""
+    chats = state.get("chats", [])
+    cid = state.get("current_chat_id")
+    return next((c for c in chats if c["id"] == cid),
+                chats[0] if chats else None)
+
+
 def _save_turn(workspace, question: str, answer: str) -> None:
     """Keep the chat (not the files) in the database."""
     state = workspace.store.state
@@ -243,7 +251,8 @@ def _save_turn(workspace, question: str, answer: str) -> None:
     if not chats:
         chats.insert(0, {"id": uuid.uuid4().hex[:12],
                          "title": question[:48], "messages": []})
-    chat = chats[0]
+    chat = _current_chat(state)
+    state["current_chat_id"] = chat["id"]
     if chat["title"] == "New chat":
         chat["title"] = question[:48]
     chat["messages"] = (chat["messages"] + [
@@ -256,7 +265,10 @@ def _memory_context(workspace) -> str:
     """Recent topics from the student's other chats, so a new chat
     still remembers what they were studying. Same user only; the
     current chat is excluded because its history is sent separately."""
-    chats = workspace.store.state.get("chats", [])[1:5]
+    state = workspace.store.state
+    current = _current_chat(state)
+    chats = [c for c in state.get("chats", [])
+             if current is None or c["id"] != current["id"]][:4]
     lines = []
     for chat in chats:
         messages = chat.get("messages", [])
@@ -696,6 +708,12 @@ class Handler(BaseHTTPRequestHandler):
             cid = query.get("id", [""])[0]
             chat = next((c for c in store.state.get("chats", [])
                          if c["id"] == cid), None)
+            if chat is not None:
+                # Opening a chat makes it the current one: new
+                # questions and Share act on this window only.
+                store.state["current_chat_id"] = chat["id"]
+                store.state["history"] = chat["messages"][-40:]
+                store.save()
             self._send_json({"chat": chat})
         elif path == "/api/progress":
             self._send_json(workspace.progress.report())
@@ -913,12 +931,12 @@ class Handler(BaseHTTPRequestHandler):
             chat = {"id": uuid.uuid4().hex[:12], "title": "New chat",
                     "messages": []}
             store.state.setdefault("chats", []).insert(0, chat)
+            store.state["current_chat_id"] = chat["id"]
             store.state["history"] = []
             store.save()
             self._send_json({"chat": chat})
         elif self.path == "/api/chats/share":
-            chats = store.state.get("chats", [])
-            chat = chats[0] if chats else None
+            chat = _current_chat(store.state)
             if not chat or not chat.get("messages"):
                 self._send_json(
                     {"error": "Ask something first, then share "
