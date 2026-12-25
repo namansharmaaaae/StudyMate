@@ -956,6 +956,8 @@
           Continue with Google
         </a>
       </div>
+      <button type="button" class="quiet" id="neon-signup-btn" style="display:block;margin:14px auto 0"
+              onclick="neonSignUp()">Create account with Neon Auth</button>
       <p class="auth-note">Each account has its own private library —
         nobody else can see your documents.</p>
     </div>
@@ -2229,6 +2231,30 @@ function passwordProblem(pw){
   if(!/[^A-Za-z0-9]/.test(pw)) return 'Password needs a special character, like @, # or !';
   return '';
 }
+
+const NEON_AUTH_BASE_URL = 'https://ep-bold-sea-bi6wzh0w.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth';
+async function neonSignUp(){
+  const email = $('auth-email').value.trim();
+  const password = $('auth-password').value;
+  const name = $('auth-name').value.trim() || email.split('@')[0];
+  if(!email){ showPopup('Enter your email first, then tap Create account with Neon Auth.'); $('auth-email').focus(); return; }
+  const problem = passwordProblem(password);
+  if(problem){ showPopup(problem); $('auth-password').focus(); return; }
+  const btn = $('neon-signup-btn');
+  btn.disabled = true; btn.textContent = 'Creating Neon account…';
+  try{
+    const r = await fetch(NEON_AUTH_BASE_URL + '/sign-up/email', {
+      method:'POST', credentials:'include',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({email, password, name,
+        callbackURL: location.origin + '/'})});
+    const data = await r.json().catch(() => ({}));
+    if(!r.ok) throw new Error(data.message || 'Neon sign-up failed. Try again.');
+    showPopup('Neon Auth account created for ' + email + '. Now log in above.', true);
+  }catch(err){ showPopup(err.message); }
+  finally{ btn.disabled = false; btn.textContent = 'Create account with Neon Auth'; }
+}
+
 let resetEmail = '';
 function showAuthStep(step){
   // step: 'login' | 'code' | 'newpass' — one clean screen at a time.

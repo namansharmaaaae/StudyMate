@@ -3,3 +3,6 @@ __pycache__/
 index.faiss
 index_meta.json
 studymate_data/
+node_modules/
+.env.local
+.env
