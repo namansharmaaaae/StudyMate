@@ -2239,7 +2239,18 @@ async function ask(e){
   addMsg(q, 'you');
   askQuestion(q);
 }
+function markActive(){
+  localStorage.setItem('studymate-last-active', Date.now());
+}
+document.addEventListener('visibilitychange', () => {
+  if(document.hidden){ markActive(); return; }
+  const lastActive = +localStorage.getItem('studymate-last-active') || 0;
+  if(currentUser && lastActive &&
+     Date.now() - lastActive > 30 * 60 * 1000) newChat();
+  markActive();
+});
 async function askQuestion(q){
+  markActive();
   if(currentAbort) stopAnswer();
   const btn = $('ask-btn');
   btn.textContent = '■ Stop';
@@ -3235,7 +3246,12 @@ function enterApp(user){
   if(!location.hash) location.hash = '#/home';
   route();
   refresh();
-  loadHistory();
+  // Away for over half an hour? The old chat stays saved in the
+  // drawer, and the student lands on a fresh chat.
+  const lastActive = +localStorage.getItem('studymate-last-active') || 0;
+  if(lastActive && Date.now() - lastActive > 30 * 60 * 1000) newChat();
+  else loadHistory();
+  markActive();
   requestAnimationFrame(() =>
     document.querySelectorAll('.tabs, .modes').forEach(moveGlider));
   if(!user.profile_done &&
