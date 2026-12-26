@@ -1267,6 +1267,10 @@
   .shared-cta{display:block;text-align:center;text-decoration:none;
     margin-top:28px}
   body[data-page="shared"] .corner-nav{display:none}
+  .doc-chip.processing{opacity:.75}
+  .doc-chip.processing .dot{background:var(--accent);
+    animation:chipPulse 1s ease-in-out infinite alternate}
+  @keyframes chipPulse{from{opacity:.35}to{opacity:1}}
   @media print{
     body>*{display:none !important}
     #print-area{display:block !important;color:#1c1913;background:#fff;
@@ -1782,7 +1786,9 @@ function renderDocs(stats){
     : '';
   renderProgress(stats.progress);
   $('doc-strip').innerHTML = stats.documents.map(d =>
-    `<span class="doc-chip" title="${esc(d.name)}"><i class="dot"></i><span>${esc(d.name)}</span><button class="chip-x" title="Remove" onclick="removeDoc('${d.id}')">×</button></span>`).join('');
+    `<span class="doc-chip" title="${esc(d.name)}"><i class="dot"></i><span>${esc(d.name)}</span><button class="chip-x" title="Remove" onclick="removeDoc('${d.id}')">×</button></span>`).join('')
+    + [...pendingDocs.keys()].map(name =>
+      `<span class="doc-chip processing" title="${esc(name)}"><i class="dot"></i><span>${esc(name)} · Reading…</span></span>`).join('');
 
   // "Ask from" picker: all sources, or one document / YouTube lecture.
   const picker = $('source-picker');
@@ -1892,6 +1898,7 @@ async function loadSample(){
 async function removeDoc(id){ renderDocs(await api('/api/remove', {id})); }
 
 let uploadTimer = null;
+const pendingDocs = new Map();  // name -> promise, background reading
 function uploadToast(name, stage, done){
   const toast = $('upload-toast');
   $('upload-name').textContent = name;
@@ -1919,11 +1926,41 @@ async function uploadFile(f, retried, pdfPassword){
     } else {
       payload = {name:f.name, text: await f.text()};
     }
-    stageFn = tick('Reading your notes');
     let result = await api('/api/upload', payload);
     if(result.status === 'processing' && result.job){
-      // Scanned PDF: OCR runs in the background; poll until done.
-      stageFn = tick('Scanned pages — reading them, this takes a bit');
+      // File is uploaded. Reading/embedding continues in the
+      // background; the chip shows Reading… and asking a question
+      // waits for it instead of answering without the notes.
+      clearInterval(uploadTimer);
+      uploadToast(f.name, 'Uploaded — reading in the background', true);
+      const job = result.job;
+      const done = (async () => {
+        for(;;){
+          await new Promise(r => setTimeout(r, 2500));
+          let r2;
+          try{ r2 = await api('/api/job?id=' + job); }
+          catch(e){ throw new Error('Reading was interrupted — please upload the file once more.'); }
+          if(r2.status === 'done') return r2;
+          if(r2.status === 'error') throw new Error(r2.error);
+        }
+      })();
+      pendingDocs.set(f.name, done);
+      renderDocs(result);
+      done.then(r2 => {
+        pendingDocs.delete(f.name);
+        renderDocs(r2);
+        uploadToast(f.name, 'Notes ready — ask away', true);
+      }).catch(err => {
+        pendingDocs.delete(f.name);
+        renderDocs(result);
+        if(err.message === 'PDF_PASSWORD'){
+          const pw = prompt('This PDF is password-protected. Enter its password to add it to your library:');
+          if(pw) uploadFile(f, retried, pw);
+        }else alert(err.message);
+      });
+      return;
+    }
+    if(false){
       for(;;){
         await new Promise(r => setTimeout(r, 3000));
         try{ result = await api('/api/job?id=' + result.job); }
@@ -2212,6 +2249,10 @@ async function askQuestion(q){
   pending.append(textNode);
   let shownText = '';
   try{
+    if(pendingDocs.size){
+      thinkTimer.textContent = '⠿ Reading your notes…';
+      await Promise.allSettled([...pendingDocs.values()]);
+    }
     const response = await fetch('/api/ask/stream', {
       method:'POST', headers:{'Content-Type':'application/json'},
       signal: currentAbort.signal,
