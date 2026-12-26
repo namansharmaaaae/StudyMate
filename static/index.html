@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/icon-180.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="StudyMate">
 <script>
   /* Set the theme before first paint so day/night never flashes. */
@@ -1270,7 +1270,7 @@
   /* Mobile Ask layout polish */
   @media(max-width:640px){
     html,body{height:100%}
-    body[data-page="ask"]:not(.auth-page){height:100dvh}
+    body[data-page="ask"]:not(.auth-page){position:fixed;inset:0;height:auto}
     body[data-page="ask"] main{padding-bottom:calc(74px + env(safe-area-inset-bottom,0px))}
     .corner-nav{bottom:calc(10px + env(safe-area-inset-bottom,0px))}
     .toolbar{padding:6px 2px}
