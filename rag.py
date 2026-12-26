@@ -839,7 +839,17 @@ class StudyAssistant:
                 "answer_mode": "standard", "image": None}
 
     @staticmethod
-    def _topic_image(question: str):
+    @staticmethod
+    def _wants_image(question: str) -> bool:
+        # Photos only when the student actually asks for one.
+        return bool(re.search(
+            r"\b(image|photo|picture|diagram|figure|drawing|tasveer|"
+            r"photo dikha|image dikha|dikhao|show me)\b",
+            question.lower()))
+
+    def _topic_image(self, question: str):
+        if not self._wants_image(question):
+            return None
         """High-res topic photo from Wikipedia, or None."""
         import urllib.parse
         q = re.sub(r"\b(tell me about|tell me|give me|what is|who is|"
