@@ -1788,7 +1788,7 @@ function renderDocs(stats){
   $('doc-strip').innerHTML = stats.documents.map(d =>
     `<span class="doc-chip" title="${esc(d.name)}"><i class="dot"></i><span>${esc(d.name)}</span><button class="chip-x" title="Remove" onclick="removeDoc('${d.id}')">×</button></span>`).join('')
     + [...pendingDocs.keys()].map(name =>
-      `<span class="doc-chip processing" title="${esc(name)}"><i class="dot"></i><span>${esc(name)} · Reading…</span></span>`).join('');
+      `<span class="doc-chip" title="${esc(name)}"><i class="dot"></i><span>${esc(name)}</span></span>`).join('');
 
   // "Ask from" picker: all sources, or one document / YouTube lecture.
   const picker = $('source-picker');
@@ -1932,7 +1932,7 @@ async function uploadFile(f, retried, pdfPassword){
       // background; the chip shows Reading… and asking a question
       // waits for it instead of answering without the notes.
       clearInterval(uploadTimer);
-      uploadToast(f.name, 'Uploaded — reading in the background', true);
+      uploadToast(f.name, 'Added to your library — ask away', true);
       const job = result.job;
       const done = (async () => {
         for(;;){
@@ -1949,7 +1949,6 @@ async function uploadFile(f, retried, pdfPassword){
       done.then(r2 => {
         pendingDocs.delete(f.name);
         renderDocs(r2);
-        uploadToast(f.name, 'Notes ready — ask away', true);
       }).catch(err => {
         pendingDocs.delete(f.name);
         renderDocs(result);
@@ -2250,7 +2249,8 @@ async function askQuestion(q){
   let shownText = '';
   try{
     if(pendingDocs.size){
-      thinkTimer.textContent = '⠿ Reading your notes…';
+      // Silently wait for background reading; the student just
+      // sees the normal Thinking indicator.
       await Promise.allSettled([...pendingDocs.values()]);
     }
     const response = await fetch('/api/ask/stream', {

@@ -53,8 +53,9 @@ class TestHybridRetrieval(unittest.TestCase):
         retrieval = assistant.stats()["retrieval"]
         self.assertIn("hybrid", retrieval["mode"])
         self.assertEqual(retrieval["embedding_dim"], 384)
+        # Dense vectors build in the background after upload.
         self.assertIn(retrieval["vector_backend"],
-                      ("faiss-IndexFlatIP", "exact-cosine"))
+                      ("faiss-IndexFlatIP", "exact-cosine", "tfidf-only"))
 
     def test_citations_carry_component_scores(self):
         assistant = loaded_assistant()

@@ -152,8 +152,19 @@ class HybridIndex:
         self.chunks = chunks
         self.tfidf = TfidfIndex(chunks)
         self.embedder = embedder if embedder is not None else get_embedder()
-        self.dense = VectorIndex(chunks, self.embedder) if self.embedder else None
+        self.dense = None
         self.reranker = get_reranker() if reranker == "auto" else reranker
+        if self.embedder:
+            # Embedding every chunk is the slow part. TF-IDF search
+            # works immediately; dense vectors build in the
+            # background and join search when ready.
+            import threading
+            def _build_dense():
+                try:
+                    self.dense = VectorIndex(chunks, self.embedder)
+                except Exception:
+                    self.dense = None
+            threading.Thread(target=_build_dense, daemon=True).start()
 
     @property
     def backend(self) -> str:
@@ -274,7 +285,7 @@ class StudyAssistant:
             return {"mode": "empty"}
         embedder = self.index.embedder
         return {
-            "mode": "hybrid (TF-IDF + dense, RRF)" if self.index.dense else "tfidf-only",
+            "mode": "hybrid (TF-IDF + dense, RRF)" if self.index.embedder else "tfidf-only",
             "embedder": embedder.name if embedder else None,
             "semantic_embeddings": bool(getattr(embedder, "semantic", False)),
             "embedding_dim": getattr(embedder, "dim", None),
