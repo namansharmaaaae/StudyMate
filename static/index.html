@@ -1267,6 +1267,21 @@
   .shared-cta{display:block;text-align:center;text-decoration:none;
     margin-top:28px}
   body[data-page="shared"] .corner-nav{display:none}
+  /* Mobile Ask layout polish */
+  @media(max-width:640px){
+    html,body{height:100%}
+    body[data-page="ask"]:not(.auth-page){height:100dvh}
+    body[data-page="ask"] main{padding-bottom:calc(74px + env(safe-area-inset-bottom,0px))}
+    .corner-nav{bottom:calc(10px + env(safe-area-inset-bottom,0px))}
+    .toolbar{padding:6px 2px}
+    .toolbar .drawer-btn,.toolbar .opt-btn{min-height:40px}
+    .modes{margin-top:2px}
+  }
+  .msg.thinking .who{display:none}
+  .msg.thinking::before{content:"Thinking";color:var(--muted);
+    font-size:15px}
+  .msg.thinking .think-timer{display:inline-block;margin:0 0 0 8px;
+    font-size:13px}
   .doc-chip.processing{opacity:.75}
   .doc-chip.processing .dot{background:var(--accent);
     animation:chipPulse 1s ease-in-out infinite alternate}
