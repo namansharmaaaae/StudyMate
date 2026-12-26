@@ -1267,6 +1267,17 @@
   .shared-cta{display:block;text-align:center;text-decoration:none;
     margin-top:28px}
   body[data-page="shared"] .corner-nav{display:none}
+  @media print{
+    body>*{display:none !important}
+    #print-area{display:block !important;color:#1c1913;background:#fff;
+      font-family:Inter,system-ui,sans-serif;padding:8px 4px}
+    #print-area h1{font-family:Fraunces,serif;font-size:24px;margin:0 0 4px}
+    #print-area .print-meta{color:#6b6257;font-size:12px;margin-bottom:20px}
+    #print-area .print-q{font-weight:700;margin:18px 0 6px;
+      page-break-inside:avoid}
+    #print-area .print-a{line-height:1.65;font-size:14.5px}
+    #print-area .print-a p{margin:0 0 10px}
+  }
   .admin-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
   .admin-card{background:var(--surface);border:1px solid var(--border);
     border-radius:16px;padding:16px}
@@ -1405,6 +1416,8 @@
     <div id="admin-obs"></div>
   </div>
 </section>
+
+<div id="print-area" hidden></div>
 
 <nav class="corner-nav" aria-label="Features">
   <a href="#/home" data-page-link="home">Home</a>
@@ -1654,6 +1667,7 @@
       <div class="composer-actions">
         <button type="button" class="new-chat-btn" onclick="newChat()">+ New chat</button>
         <button type="button" class="new-chat-btn" onclick="shareChat()">Share chat</button>
+        <button type="button" class="new-chat-btn" onclick="exportChatPdf()">Export PDF</button>
       </div>
       <form class="composer" onsubmit="ask(event)">
         <button type="button" class="mic" onclick="$('file').click()"
@@ -3245,6 +3259,41 @@ async function logout(){
   $('docs').innerHTML = '<p class="empty">No documents yet.</p>';
   $('status').textContent = '';
   showAuth();
+}
+function exportChatPdf(){
+  const msgs = [...document.querySelectorAll('#chat .msg')];
+  if(!msgs.length){
+    showPopup('Ask something first, then export the chat.');
+    return;
+  }
+  const firstQ = msgs.find(m => m.classList.contains('you'));
+  const title = firstQ
+    ? firstQ.querySelector('.prompt-text').textContent.slice(0, 80)
+    : 'StudyMate chat';
+  const area = $('print-area');
+  area.innerHTML = '<h1>' + esc(title) + '</h1>'
+    + '<div class="print-meta">StudyMate · '
+    + new Date().toLocaleDateString('en-IN',
+        {day:'numeric', month:'long', year:'numeric'}) + '</div>';
+  msgs.forEach(m => {
+    if(m.classList.contains('you')){
+      const q = document.createElement('div');
+      q.className = 'print-q';
+      q.textContent = m.querySelector('.prompt-text').textContent;
+      area.append(q);
+    }else{
+      const a = document.createElement('div');
+      a.className = 'print-a';
+      const body = m.querySelector('.answer-body');
+      a.innerHTML = body ? body.innerHTML : esc(m.textContent);
+      area.append(a);
+    }
+  });
+  const oldTitle = document.title;
+  document.title = title;
+  area.hidden = false;
+  window.print();
+  setTimeout(() => { area.hidden = true; document.title = oldTitle; }, 600);
 }
 async function shareChat(){
   try{
