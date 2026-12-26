@@ -870,6 +870,36 @@ class StudyAssistant:
             pass
         return None
 
+    @staticmethod
+    def _length_instruction(question: str) -> str:
+        """Respect how much answer the student actually asked for."""
+        q = question.lower()
+        m = re.search(r"\b(?:in|within|under)\s+(\d+|one|two|three|four|five)"
+                      r"\s+(lines?|sentences?|words?)\b", q)
+        if m:
+            return (f" LENGTH RULE: the student asked for the answer "
+                    f"in {m.group(1)} {m.group(2)}. Obey strictly — "
+                    f"at most {m.group(1)} {m.group(2)}, nothing "
+                    f"more, no intro or conclusion.")
+        if re.search(r"\b(one[- ]liner|in short|briefly|short answer|"
+                     r"short me|chhota sa|summary|summarise|summarize|"
+                     r"summarised|tl;?dr)\b", q):
+            return (" LENGTH RULE: the student wants it short. "
+                    "Answer in at most 3-4 short lines. No headings, "
+                    "no long paragraphs.")
+        if re.search(r"\b(yes or no|feasible|possible or not|"
+                     r"can i|should i|is it (?:good|worth|possible|"
+                     r"feasible|right|okay|ok))\b", q):
+            return (" LENGTH RULE: this is a yes/no style question. "
+                    "Start with a clear Yes or No (or the direct "
+                    "verdict), then at most 2 short lines of reason. "
+                    "Do not write paragraphs.")
+        if len(q.split()) <= 6:
+            return (" LENGTH RULE: this is a simple, short question. "
+                    "Answer directly in a few lines unless it truly "
+                    "needs more. Do not pad.")
+        return ""
+
     def _llm_answer(self, question: str, hits, history=None, mode: str = "standard", on_token=None, user_profile=None,
                     user_memory="") -> str:
         context = "\n\n".join(f"[{c.citation}]\n{c.text}" for c, _, _d in hits)
@@ -893,7 +923,8 @@ class StudyAssistant:
                         "simple - bullet lists where they help. "
                         + self.MODE_INSTRUCTIONS.get(mode, "")
                         + self._profile_context(user_profile)
-                        + ((" " + user_memory) if user_memory else "")},
+                        + ((" " + user_memory) if user_memory else "")
+                        + self._length_instruction(question)},
         ]
         for turn in (history or [])[-6:]:
             if turn.get("role") in ("user", "assistant") and turn.get("content"):
