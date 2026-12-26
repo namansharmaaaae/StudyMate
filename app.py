@@ -335,9 +335,10 @@ def _describe_image(data: bytes, name: str) -> str:
     import urllib.request
     mime = ("image/png" if name.endswith(".png") else
             "image/webp" if name.endswith(".webp") else "image/jpeg")
+    # Groq retired llama-4-scout (vision) on 2026-07-17; the
+    # current multimodal model is qwen/qwen3.8-27b.
     payload = json.dumps({
-        "model": os.environ.get("VISION_MODEL",
-                                "meta-llama/llama-4-scout-17b-16e-instruct"),
+        "model": os.environ.get("VISION_MODEL", "qwen/qwen3.8-27b"),
         "messages": [{"role": "user", "content": [
             {"type": "text", "text":
              "Describe this image in detail for a student: what it "
