@@ -1326,9 +1326,38 @@
   /* Login page always scrolls, whatever page logout came from */
   body.auth-page{
     height:auto;min-height:100dvh;overflow-y:auto;display:block}
+
+  /* Premium boot / cold-start loading screen */
+  #boot-splash{position:fixed;inset:0;z-index:200;display:grid;place-items:center;
+    background:radial-gradient(60% 50% at 50% 38%,rgba(242,165,65,.14),transparent 70%),var(--bg);
+    transition:opacity .45s var(--ease),visibility .45s}
+  #boot-splash.done{opacity:0;visibility:hidden;pointer-events:none}
+  .boot-inner{text-align:center;padding:24px;animation:bootIn .6s var(--ease) both}
+  @keyframes bootIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  .boot-logo{width:64px;height:64px;margin:0 auto 20px;border-radius:18px;display:grid;place-items:center;
+    color:#f7f1e5;background:linear-gradient(140deg,#2a2118,#14110d);
+    border:1px solid rgba(242,165,65,.35);box-shadow:0 18px 40px -18px rgba(228,87,46,.45)}
+  .boot-name{font-family:Fraunces,Georgia,serif;font-size:34px;font-weight:600;letter-spacing:-.02em}
+  .boot-tag{color:var(--muted);margin-top:6px;font-size:15px}
+  .boot-bar{width:168px;height:3px;margin:28px auto 0;border-radius:99px;overflow:hidden;background:var(--border)}
+  .boot-bar i{display:block;height:100%;width:40%;border-radius:99px;
+    background:linear-gradient(90deg,var(--brand),var(--brand-2));animation:bootSlide 1.15s var(--ease) infinite}
+  @keyframes bootSlide{0%{transform:translateX(-110%)}100%{transform:translateX(430%)}}
+  .boot-note{color:var(--faint);font-size:13px;margin-top:16px;min-height:18px;opacity:0;transition:opacity .4s}
+  .boot-note.show{opacity:1}
+  @media (prefers-reduced-motion:reduce){.boot-bar i{animation:none;width:100%}.boot-inner{animation:none}}
 </style>
 </head>
 <body class="auth-page">
+<div id="boot-splash" role="status" aria-label="StudyMate is loading">
+  <div class="boot-inner">
+    <div class="boot-logo"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8c-2-1.6-5-2-9-1.5V19c4-.5 7 0 9 1.5 2-1.5 5-2 9-1.5V6.5C17 6 14 6.4 12 8zM12 8v12.5"/><path d="M12 2v2.5"/></svg></div>
+    <div class="boot-name">StudyMate</div>
+    <div class="boot-tag">Ask anything. Learn everything.</div>
+    <div class="boot-bar"><i></i></div>
+    <div class="boot-note" id="boot-note">Waking up your study space…</div>
+  </div>
+</div>
 
 <header>
   <div class="bar">
@@ -3181,7 +3210,23 @@ async function confirmClearChat(){
   closeClearChat();
   await clearHistory();
 }
+
+/* Boot splash: hide once the app knows who you are; if the free-tier
+   server is waking from sleep, say so instead of showing a blank page. */
+function hideBootSplash(){
+  const el = document.getElementById('boot-splash');
+  if(el && !el.classList.contains('done')){
+    el.classList.add('done');
+    setTimeout(() => el.remove(), 600);
+  }
+}
+setTimeout(() => {
+  const note = document.getElementById('boot-note');
+  if(note) note.classList.add('show');
+}, 3500);
+setTimeout(hideBootSplash, 30000); /* never trap the user behind it */
 function showAuth(message){
+  hideBootSplash();
   currentUser = null;
   document.body.classList.add('auth-page');
   /* Leave the Ask app-shell behind: its fixed-height, no-scroll body
@@ -3245,6 +3290,7 @@ async function submitAuth(e){
   }
 }
 function enterApp(user){
+  hideBootSplash();
   currentUser = user;
   document.body.classList.remove('auth-page');
   $('profile-name').textContent = user.name;
