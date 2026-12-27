@@ -1,17 +1,48 @@
-# StudyMate — AI Study Assistant (RAG)
+# StudyMate — Ask anything. Learn everything.
 
-**Live demo:** https://studymate-vc79.onrender.com (free tier — first
-load after idle can take up to a minute to wake)
+**▶ Live demo: https://studymate-vc79.onrender.com**
+*(free tier — the first load after idle can take up to a minute to wake;
+after that it is fast. Create a free account, or tap "Try sample notes"
+after signing in to see it work instantly.)*
 
-Upload your lecture notes or PDFs, ask questions in plain language, and get
-answers **grounded in your own material with page citations** — plus an
-automatic summary, flashcards, and a practice quiz.
+StudyMate is an AI study assistant built by a student, for students.
+Upload your lecture notes, PDFs or a YouTube lecture, then ask questions
+by typing or voice — in **English, Hindi or Hinglish** — and get clear
+answers **grounded in your own material, with page citations** you can
+check. It also turns the same material into summaries, flashcards,
+quizzes and timed mock tests, so revision is built in, not bolted on.
 
-Built as a Retrieval-Augmented Generation (RAG) project with **hybrid
-retrieval**: TF-IDF (sparse, exact terms) + dense embeddings in a **FAISS**
-vector index (semantic paraphrases), fused with Reciprocal Rank Fusion.
-It still runs with zero API keys and zero required packages — semantic
-embeddings and FAISS switch on automatically when installed.
+## Highlights
+
+- **Hybrid RAG retrieval** — TF-IDF (exact terms) + dense embeddings in a
+  **FAISS** index (semantic paraphrases), fused with Reciprocal Rank
+  Fusion and re-ranked, so answers cite the right page of your notes.
+- **Answers that match the ask** — "in two lines" gets two lines;
+  feasibility questions get a clear yes/no first. Streaming, editable
+  prompts, follow-up questions and cross-chat memory included.
+- **Study tools from your material** — summaries, SM-2 spaced-repetition
+  flashcards (Anki export), quizzes with weak-topic tracking, and timed
+  mock tests with per-topic breakdowns.
+- **Voice + languages** — speak your question, edit the transcript, send.
+  Answers in 15 languages, including Hinglish (Roman-script Hindi).
+- **Real accounts** — email/password, Continue with Google, Continue with
+  GitHub, email-code login and forgot-password OTP, with a private
+  workspace per user. Chats persist in Postgres; uploaded documents are
+  memory-only and expire after ~20 minutes by design.
+- **Installable PWA** — add it to your phone's home screen; share any
+  chat as a read-only link, or export it as a PDF.
+- **Guardrails** — identity/jailbreak handling, PII redaction on output,
+  semantic answer caching and small/large model routing, with
+  observability counters.
+- **56 automated tests**, run in CI on every push.
+
+## Tech stack
+
+Python (standard-library HTTP server, zero required packages) ·
+TF-IDF + fastembed embeddings (`BAAI/bge-small-en-v1.5`) · FAISS
+`IndexFlatIP` · RRF fusion · Groq LLM answers (extractive fallback with
+no API key) · Neon Postgres · Render hosting · vanilla JS PWA frontend
+(Fraunces + Inter, day/night themes).
 
 ## Run it
 
@@ -57,9 +88,9 @@ STUDY_MATE_EMBEDDER=off                   # TF-IDF only
 EMBEDDING_MODEL=BAAI/bge-base-en-v1.5     # any model your provider supports
 ```
 
-The UI status line and `/api/stats` always report which embedder, dimension
-and vector backend (`faiss-IndexFlatIP` or exact-cosine fallback) are live,
-and every citation shows its TF-IDF and dense component scores.
+`/api/stats` reports which embedder, dimension and vector backend
+(`faiss-IndexFlatIP` or exact-cosine fallback) are live; the student-facing
+UI stays free of backend jargon and shows one quiet source line per answer.
 
 ### Optional: LLM-generated answers
 
@@ -111,10 +142,10 @@ Google accounts are matched by Google's user id, then by email, so signing
 in with Google using the same email as an existing password account links
 the two instead of creating a duplicate workspace.
 
-> **Storage note:** on Render's free tier the disk is ephemeral — accounts
-> and libraries reset whenever the service restarts or redeploys. For a
-> real launch, add a Render persistent disk (paid) mounted at the data
-> directory, or move accounts/state to Postgres.
+> **Storage note:** accounts, sessions and chats live in Neon Postgres
+> (`DATABASE_URL`), so they survive redeploys. Uploaded documents are
+> deliberately memory-only and expire after ~20 minutes. Without
+> `DATABASE_URL`, local runs fall back to SQLite + JSON state.
 
 ## How it works
 
@@ -143,8 +174,8 @@ the two instead of creating a duplicate workspace.
 
 ## Features
 
-- **Ask with citations** — every answer shows the source file, page, relevance
-  score (TF-IDF + dense + re-rank components) and the exact excerpt used.
+- **Ask with citations** — every answer ends with one quiet source line
+  (file + page); component scores stay in the API for debugging.
 - **Cross-encoder re-ranking** — hybrid retrieval pulls a candidate pool, then
   a cross-encoder scores (question, chunk) pairs jointly and re-orders them.
   Neural when sentence-transformers/fastembed is installed; a clearly
@@ -153,9 +184,9 @@ the two instead of creating a duplicate workspace.
   standalone query using the previous question; history persists across restarts.
 - **Answer modes** — Standard, Simple (ELI5), Exam answer (bullet points),
   One-liner.
-- **Confidence score** — every answer carries a high/medium/low confidence
-  derived from retrieval signals, with an honest "not in your notes" when
-  nothing matches.
+- **Honest confidence** — answers from your notes say so; when retrieval is
+  weak the UI flags it instead of bluffing, and general questions are
+  answered directly without a "not in your PDF" disclaimer.
 - **Streaming answers** — server-sent events stream the answer as it arrives.
 - **Voice** — tap the microphone in the composer and ask by speaking
   (browser speech recognition, Indian English; Chrome/Edge), and toggle
@@ -213,10 +244,10 @@ the two instead of creating a duplicate workspace.
 
 ## Roadmap / upgrades
 
-1. Evaluation harness: recall@k for retrieval, faithfulness checks for answers.
-2. Persistent storage for accounts/libraries (Render disk or Postgres) —
-   accounts + per-user workspaces already ship; free-tier disk is ephemeral.
-3. Deploy: any Python host works (`PORT` env var is respected).
+1. Bigger evaluation set (30–40 real questions from actual notes) so
+   retrieval changes are measured, not guessed — `eval/` has the harness.
+2. Permanent per-user notes library (today uploads expire in ~20 minutes).
+3. "Continue this chat" on shared links.
 
 ## API
 
