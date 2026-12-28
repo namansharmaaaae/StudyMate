@@ -443,7 +443,8 @@
     0%,100%{box-shadow:0 0 0 0 rgba(220,38,38,.35)}
     50%{box-shadow:0 0 0 6px rgba(220,38,38,0)}
   }
-  .voice-toggle[aria-pressed="true"]{color:var(--text); font-weight:600}
+  .voice-toggle[aria-pressed="true"]{color:var(--accent-text);
+    background:var(--accent);border-color:var(--accent);font-weight:600}
   .pickers{display:flex; gap:14px; align-items:center; flex-wrap:wrap;
            margin-bottom:12px; font-size:13px; color:var(--muted)}
   .pickers label{display:inline-flex; gap:6px; align-items:center}
@@ -1187,7 +1188,8 @@
   #turnstile-box:empty{display:none}
   /* New chat lives with the composer at the footer, not the toolbar */
   .composer-actions{display:flex;justify-content:flex-start;gap:8px;
-    margin:0 2px 8px}
+    margin:0 2px 8px;flex-wrap:wrap}
+  .composer-actions-right{display:flex;gap:8px;margin-left:auto}
   .new-chat-btn{
     border:1px solid var(--border-strong);background:var(--surface);
     color:var(--text);border-radius:999px;padding:7px 14px;
@@ -1753,12 +1755,6 @@
           </select>
         </label>
         <span id="scope-note"></span>
-        <span>
-          <button type="button" class="quiet voice-toggle" id="speak-toggle"
-                  aria-pressed="false" onclick="toggleSpeak(this)"
-                  title="Read answers aloud">Read aloud</button>
-          <button type="button" class="quiet" id="clear-btn" onclick="askClearChat()">Clear chat</button>
-        </span>
       </div>
       <div id="chat">
       </div>
@@ -1766,6 +1762,12 @@
         <button type="button" class="new-chat-btn" onclick="newChat()">+ New chat</button>
         <button type="button" class="new-chat-btn" onclick="shareChat()">Share chat</button>
         <button type="button" class="new-chat-btn" onclick="exportChatPdf()">Export PDF</button>
+        <span class="composer-actions-right">
+          <button type="button" class="new-chat-btn voice-toggle" id="speak-toggle"
+                  aria-pressed="false" onclick="toggleSpeak(this)"
+                  title="Read answers aloud">Read aloud</button>
+          <button type="button" class="new-chat-btn" id="clear-btn" onclick="askClearChat()">Clear chat</button>
+        </span>
       </div>
       <form class="composer" onsubmit="ask(event)">
         <button type="button" class="mic" onclick="$('file').click()"

@@ -49,6 +49,11 @@ class TestDrawerAndFooter(unittest.TestCase):
         self.assertIn(".corner-nav:hover,.corner-nav:focus-within"
                       "{max-width:480px}", HTML)
 
+    def test_read_aloud_and_clear_live_with_composer(self):
+        actions = HTML.index('class="composer-actions"')
+        self.assertGreater(HTML.index('id="speak-toggle"'), actions)
+        self.assertGreater(HTML.index('id="clear-btn"'), actions)
+
     def test_ask_page_has_no_page_footer(self):
         self.assertIn('body[data-page="ask"] footer{display:none}',
                       HTML)
