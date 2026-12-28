@@ -44,6 +44,11 @@ class TestDrawerAndFooter(unittest.TestCase):
         self.assertIn(".drawer{visibility:hidden", HTML)
         self.assertIn(".drawer.open{visibility:visible", HTML)
 
+    def test_corner_nav_minimised_until_hover(self):
+        self.assertIn(".corner-nav{max-width:76px", HTML)
+        self.assertIn(".corner-nav:hover,.corner-nav:focus-within"
+                      "{max-width:480px}", HTML)
+
     def test_ask_page_has_no_page_footer(self):
         self.assertIn('body[data-page="ask"] footer{display:none}',
                       HTML)

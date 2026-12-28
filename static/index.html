@@ -1369,6 +1369,24 @@
     footer{padding-bottom:110px}
     footer span+span::before{content:"";margin:0}
   }
+
+  /* Corner nav stays minimised to the current page; hovering (or
+     keyboard focus) expands all four options. */
+  @media(min-width:641px){
+    .corner-nav{max-width:76px;overflow:hidden;
+      transition:max-width .38s var(--ease)}
+    .corner-nav:hover,.corner-nav:focus-within{max-width:480px}
+    .corner-nav a{white-space:nowrap}
+    .corner-nav a.active{order:-1}
+    /* Composer stack, no overlaps: composer, action pills above it,
+       uploaded-file chips above those. */
+    body[data-page="ask"] .composer-actions{
+      position:fixed;bottom:96px;left:50%;
+      transform:translateX(-50%);
+      width:min(860px,calc(100% - 32px));z-index:39;margin:0}
+    body[data-page="ask"] .doc-strip{bottom:142px}
+    body[data-page="ask"] main{padding-bottom:190px}
+  }
 </style>
 </head>
 <body class="auth-page">
