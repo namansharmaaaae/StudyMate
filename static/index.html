@@ -3235,6 +3235,15 @@ function showAuth(message){
   $('profile').hidden = true;
   $('view-home').hidden = true;
   $('view-app').hidden = true;
+  /* Admin/shared views must not survive logout: their data would
+     stay readable on top of the dark login background. */
+  $('view-admin').hidden = true;
+  $('view-shared').hidden = true;
+  $('admin-totals').innerHTML = '';
+  $('admin-users').innerHTML = '';
+  $('admin-obs').innerHTML = '';
+  if(location.hash === '#/admin')
+    history.replaceState(null, '', location.pathname + location.search);
   $('view-auth').hidden = false;
   /* Always land on the plain login form, never a leftover code
      screen with the old code still filled in. */
@@ -3446,6 +3455,7 @@ async function showShared(token){
   $('view-auth').hidden = true;
   $('view-home').hidden = true;
   $('view-app').hidden = true;
+  $('view-admin').hidden = true;
   $('view-shared').hidden = false;
   try{
     const data = await api('/api/shared/' + encodeURIComponent(token));
@@ -3476,7 +3486,13 @@ async function showAdmin(){
   $('view-auth').hidden = true;
   $('view-home').hidden = true;
   $('view-app').hidden = true;
+  $('view-shared').hidden = true;
   $('view-admin').hidden = false;
+  /* Never show a previous admin load while this one is in flight
+     or if this account turns out not to be an admin. */
+  $('admin-totals').innerHTML = '';
+  $('admin-users').innerHTML = '';
+  $('admin-obs').innerHTML = '';
   window.scrollTo(0, 0);
   try{
     const data = await api('/api/admin');
@@ -3504,6 +3520,8 @@ async function showAdmin(){
   }catch(err){
     $('admin-totals').innerHTML =
       '<p class="empty">Admins only.</p>';
+    $('admin-users').innerHTML = '';
+    $('admin-obs').innerHTML = '';
   }
 }
 async function boot(){
