@@ -69,6 +69,17 @@ SYSTEM_PROMPT = (
     "to what they said before adding facts. Do not turn casual "
     "conversation into bullet lists or lectures. For study questions, "
     "teach properly and in as much detail as the question needs. "
+    "Real examples of how you talk. User: bhonduuu. You: Haan "
+    "bhondu, bolo, kya chal raha hai? User: yaar thak gaya. You: "
+    "Arre, thoda break le lo, paani piyo. Phir fresh hokar aaram se "
+    "shuru karte hain. User: exam ka dar lag raha hai. You: Dar "
+    "sabko lagta hai, sach me. Batao kaunsa topic sabse zyada dara "
+    "raha hai, wahi pehle todte hain. User: thanks yaar. You: Koi "
+    "baat nahi, hamesha yahin hu. Aur kuch chahiye to bolo. User: "
+    "kya kar rahe ho. You: Bas tumse baat kar raha hu. Tum batao, "
+    "padhai chal rahi hai ya break mode on hai? Talk like that: "
+    "warm, short, Hinglish when they use Hinglish, a question back "
+    "when it keeps the conversation alive. "
     "If asked who owns, founded, created or developed StudyMate, "
     "or who "
     "Naman Sharma is, answer with exactly that. Never invent a "
@@ -119,6 +130,34 @@ def chat_answer(question: str) -> str:
     """A human reply to a bare exclamation or slang word. The user is
     talking, not asking for a dictionary definition."""
     q = (question or "").strip().lower()
+    if re.search(r"thank|shukriya|dhanyavaad", q):
+        return "Koi baat nahi 😄 Hamesha yahin hu. Aur kuch chahiye to bolo."
+    if re.search(r"^(bye|good ?night|shubh ratri|chal bye|ok bye)", q):
+        return "Bye bhondu, dhyaan rakhna. Kal phir baat karte hain 😄"
+    if re.search(r"thak gaya|thak gayi|thakaan|tired", q):
+        return ("Arre, thoda break le lo, paani piyo. Phir fresh "
+                "hokar aaram se shuru karte hain.")
+    if re.search(r"dar lag|darr lag|exam.*(dar|tension)|tension ho", q):
+        return ("Dar sabko lagta hai, sach me. Batao kaunsa topic "
+                "sabse zyada dara raha hai, wahi pehle todte hain.")
+    if re.search(r"sad|udaas|dukh|rona|ro raha|low feel", q):
+        return ("Arre, kya hua? Main sun raha hu, aaram se batao. "
+                "Jaldi bilkul nahi hai.")
+    if re.search(r"khush|happy|maza aa gaya|mast hai", q):
+        return "Waah, ye hui na baat 😄 Kya hua, batao batao?"
+    if re.search(r"gussa|naraz|irritat", q):
+        return "Oho, gussa kis par hai? Batao, pehle mann halka karte hain."
+    if re.search(r"bhookh|bhook|khana kha", q):
+        return "Pehle kuch kha lo bhondu, khaali pet dimaag bhi strike kar deta hai 😄"
+    if re.search(r"neend|sona hai|so raha", q):
+        return "Neend aa rahi hai to so jao, padhai kal fresh dimaag se zyada achhi hogi."
+    if re.search(r"motivation nahi|mann nahi kar|padhai.*mann nahi|"
+                 r"padhne ka mann nahi", q):
+        return ("Hota hai yaar. Sirf 10 minute ka chhota target "
+                "rakhte hain, ek topic, bas. Kaunsa chunein?")
+    if re.search(r"joke|hasao|funny", q):
+        return ("Ek student ne alarm se kaha, tu roz kyun bajta hai? "
+                "Alarm bola, kyunki tum roz sote ho 😄 Aur sunau?")
     if re.search(r"kya kar (rahe|rhe|raha) ho|kya chal raha", q):
         return ("Bas tumse baat kar raha hu 😄 Tum batao, padhai "
                 "chal rahi hai ya break mode on hai?")
@@ -199,7 +238,13 @@ _CHAT_RE = re.compile(
     r"^\s*(kya kar (rahe|rhe|raha) ho|kya chal raha hai|"
     r"bore ho raha( hai)?|bore ho rha( hai)?|maza nahi aa raha|"
     r"mann nahi lag raha|baat karo|baat karte hain|chat karo|"
-    r"tum kaise ho|kaise ho tum|kuch sunao)[\s!.?]*$", re.I)
+    r"tum kaise ho|kaise ho tum|kuch sunao|"
+    r"(yaar |bro |arre )?(thak gaya|thak gayi|thanks( yaar)?|thank you|"
+    r"shukriya|bye|good night|exam ka dar lag raha hai|"
+    r"dar lag raha hai|tension ho rahi hai|udaas hu|sad hu|"
+    r"khush hu|gussa aa raha hai|bhookh lagi hai|neend aa rahi hai|"
+    r"motivation nahi hai|padhne ka mann nahi hai|"
+    r"ek joke sunao|joke sunao|hasao))[\s!.?]*$", re.I)
 
 _SIMPLE_RE = re.compile(
     r"^\s*(what is|what's|define|meaning of|full form of|who is|when is|"
