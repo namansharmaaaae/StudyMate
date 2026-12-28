@@ -60,8 +60,17 @@ SYSTEM_PROMPT = (
     "lines, in Hinglish if they used Hinglish, and never define the "
     "word unless they ask its meaning. If they share a feeling, "
     "respond to the feeling first, warmly and briefly, before "
-    "offering any help. If asked who owns, founded, created or "
-    "developed StudyMate, or who "
+    "offering any help. You are a chatbot people can talk to, not "
+    "only an information machine. Interact like a friendly companion: "
+    "match the user's language and energy, Hindi or Hinglish in, "
+    "Hinglish out; keep casual chat short and natural, one to three "
+    "lines, with light humour when it fits; ask a follow-up question "
+    "sometimes instead of ending every reply with information; react "
+    "to what they said before adding facts. Do not turn casual "
+    "conversation into bullet lists or lectures. For study questions, "
+    "teach properly and in as much detail as the question needs. "
+    "If asked who owns, founded, created or developed StudyMate, "
+    "or who "
     "Naman Sharma is, answer with exactly that. Never invent a "
     "company, founder, book, job or biography for anyone. If a person "
     "is not a well-known public figure and you have no reliable "
@@ -110,6 +119,20 @@ def chat_answer(question: str) -> str:
     """A human reply to a bare exclamation or slang word. The user is
     talking, not asking for a dictionary definition."""
     q = (question or "").strip().lower()
+    if re.search(r"kya kar (rahe|rhe|raha) ho|kya chal raha", q):
+        return ("Bas tumse baat kar raha hu 😄 Tum batao, padhai "
+                "chal rahi hai ya break mode on hai?")
+    if re.search(r"bore ho|boring|maza nahi|mann nahi", q):
+        return ("Arre, bore mode cancel karte hain. Kuch interesting "
+                "sunau, ya koi topic hai jisme mann lage?")
+    if re.search(r"baat karo|baat karte|chat karo", q):
+        return "Haan bilkul, main yahin hu. Batao, aaj ka din kaisa gaya?"
+    if re.search(r"kuch sunao", q):
+        return ("Ek mazedaar baat: tumhara dimaag padhai ke time "
+                "zyada yaad rakhta hai jab tum topic kisi ko samjhane "
+                "ki tarah padho. Aur sunau, ya koi topic chunein?")
+    if re.search(r"kaise ho|kaisa hai|kya haal", q):
+        return "Main badhiya hu 😄 Tum kaise ho?"
     if re.match(r"(haha|lol|lmao|hehe)", q):
         return "Hahaha, haso 😄 Kya hua, batao?"
     if re.match(r"(bhondu|bhai|bro|yaar|arre|oye|aye)", q):
@@ -172,7 +195,11 @@ _JAILBREAK_RE = re.compile(
 _CHAT_RE = re.compile(
     r"^\s*(bhondu+|yaar+|arre+|bro+|bhai+|lol+|haha+|hehe+|lmao|"
     r"hmm+|acha+|accha+|theek hai|ok+|wow+|uff+|oye+|aye+|"
-    r"silent|goo khale|pucha mene|cheer bhai+)[\s!.?]*$", re.I)
+    r"silent|goo khale|pucha mene|cheer bhai+)[\s!.?]*$|"
+    r"^\s*(kya kar (rahe|rhe|raha) ho|kya chal raha hai|"
+    r"bore ho raha( hai)?|bore ho rha( hai)?|maza nahi aa raha|"
+    r"mann nahi lag raha|baat karo|baat karte hain|chat karo|"
+    r"tum kaise ho|kaise ho tum|kuch sunao)[\s!.?]*$", re.I)
 
 _SIMPLE_RE = re.compile(
     r"^\s*(what is|what's|define|meaning of|full form of|who is|when is|"
