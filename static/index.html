@@ -1368,6 +1368,23 @@
   .boot-note{color:var(--faint);font-size:13px;margin-top:16px;min-height:18px;opacity:0;transition:opacity .4s}
   .boot-note.show{opacity:1}
   @media (prefers-reduced-motion:reduce){.boot-bar i{animation:none;width:100%}.boot-inner{animation:none}}
+
+  /* Chats drawer: hidden until the hamburger is tapped. It lives at
+     body level so no panel animation can trap its fixed position. */
+  .drawer{visibility:hidden;pointer-events:none;
+    transition:transform .38s var(--ease),visibility 0s .38s}
+  .drawer.open{visibility:visible;pointer-events:auto;
+    transition:transform .38s var(--ease)}
+  /* Footer: the Ask page composer is its footer, so no page footer
+     there. Other pages get one quiet centred line. */
+  body[data-page="ask"] footer{display:none}
+  footer{justify-content:center;text-align:center;
+    padding:8px 24px 36px}
+  footer span+span::before{content:"·";margin-right:16px}
+  @media(max-width:640px){
+    footer{padding-bottom:110px}
+    footer span+span::before{content:"";margin:0}
+  }
 </style>
 </head>
 <body class="auth-page">
@@ -1696,13 +1713,8 @@
     </nav>
 
     <div id="tab-chat" class="tabpane">
-      <div class="drawer-backdrop" id="drawer-backdrop" onclick="closeChats()"></div>
-      <aside class="drawer" id="drawer">
-        <button class="drawer-new" onclick="newChat()">+ New chat</button>
-        <div class="chat-list" id="chat-list"></div>
-      </aside>
       <div class="toolbar">
-      <button type="button" class="drawer-btn" onclick="toggleChats()" title="Chats" aria-label="Chats">☰</button>
+      <button type="button" class="drawer-btn" id="drawer-btn" onclick="toggleChats()" title="Chats" aria-label="Chats" aria-expanded="false">☰</button>
         <div class="modes" id="modes">
           <button type="button" data-mode="standard" class="active">Standard</button>
           <button type="button" data-mode="eli5">Simple</button>
@@ -1815,6 +1827,12 @@
     </div>
   </section>
 </main>
+
+<div class="drawer-backdrop" id="drawer-backdrop" onclick="closeChats()"></div>
+<aside class="drawer" id="drawer" aria-label="Your chats">
+  <button class="drawer-new" onclick="newChat()">+ New chat</button>
+  <div class="chat-list" id="chat-list"></div>
+</aside>
 
 <footer>
   <span>Ask anything — from your notes or the world, with sources</span>
@@ -1937,12 +1955,18 @@ function toggleTheme(){
 function closeChats(){
   $('drawer').classList.remove('open');
   $('drawer-backdrop').classList.remove('show');
+  const btn = $('drawer-btn');
+  if(btn) btn.setAttribute('aria-expanded', 'false');
 }
+document.addEventListener('keydown', e => {
+  if(e.key === 'Escape') closeChats();
+});
 async function toggleChats(){
   const drawer = $('drawer');
   const opening = !drawer.classList.contains('open');
   drawer.classList.toggle('open', opening);
   $('drawer-backdrop').classList.toggle('show', opening);
+  $('drawer-btn').setAttribute('aria-expanded', String(opening));
   if(!opening) return;
   $('chat-list').innerHTML = '<button>Loading chats…</button>';
   try{

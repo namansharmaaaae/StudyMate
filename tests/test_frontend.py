@@ -35,5 +35,19 @@ class TestLogoutClearsAdmin(unittest.TestCase):
             body.count("$('admin-users').innerHTML = ''"), 2)
 
 
+class TestDrawerAndFooter(unittest.TestCase):
+    def test_drawer_lives_outside_the_panel(self):
+        # Inside the animated panel, position:fixed is trapped and the
+        # drawer renders as a card pushing into the chat (2026-12-28).
+        self.assertGreater(HTML.index('id="drawer"'),
+                           HTML.index("</main>"))
+        self.assertIn(".drawer{visibility:hidden", HTML)
+        self.assertIn(".drawer.open{visibility:visible", HTML)
+
+    def test_ask_page_has_no_page_footer(self):
+        self.assertIn('body[data-page="ask"] footer{display:none}',
+                      HTML)
+
+
 if __name__ == "__main__":
     unittest.main()
