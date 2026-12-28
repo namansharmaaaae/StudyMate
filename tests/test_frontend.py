@@ -44,10 +44,18 @@ class TestDrawerAndFooter(unittest.TestCase):
         self.assertIn(".drawer{visibility:hidden", HTML)
         self.assertIn(".drawer.open{visibility:visible", HTML)
 
-    def test_corner_nav_minimised_until_hover(self):
-        self.assertIn(".corner-nav{max-width:76px", HTML)
-        self.assertIn(".corner-nav:hover,.corner-nav:focus-within"
-                      "{max-width:480px}", HTML)
+    def test_corner_nav_full_and_composer_never_flickers(self):
+        # Hover-minimised nav was reverted at his request; the nav
+        # stays full and the composer stack keeps clear of it.
+        self.assertNotIn("max-width:76px", HTML)
+        self.assertIn("calc(100% - 470px)", HTML)
+        # Focus must not scale the fixed composer (it replaced the
+        # centring transform and made the box jump/flicker).
+        self.assertIn(
+            'body[data-page="ask"] .composer:focus-within{\n'
+            '      transform:none;padding:10px 14px}', HTML)
+        # Streaming bubble swaps in place, never remove + re-add.
+        self.assertIn("replaceChild(div, replaceEl)", HTML)
 
     def test_read_aloud_and_clear_live_with_composer(self):
         actions = HTML.index('class="composer-actions"')

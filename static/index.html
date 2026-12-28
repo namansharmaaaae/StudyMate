@@ -1372,22 +1372,30 @@
     footer span+span::before{content:"";margin:0}
   }
 
-  /* Corner nav stays minimised to the current page; hovering (or
-     keyboard focus) expands all four options. */
+  /* Corner nav stays fully visible. The composer stack keeps clear
+     of it instead of sliding underneath, and nothing in the stack
+     scales, blurs or transitions position, which read as flicker
+     while an answer streamed. */
+  .composer,.corner-nav{backdrop-filter:none}
+  .composer{background:var(--surface);
+    transition:border-color .18s var(--ease),
+      box-shadow .18s var(--ease)}
+  .composer:focus-within{transform:none}
   @media(min-width:641px){
-    .corner-nav{max-width:76px;overflow:hidden;
-      transition:max-width .38s var(--ease)}
-    .corner-nav:hover,.corner-nav:focus-within{max-width:480px}
-    .corner-nav a{white-space:nowrap}
-    .corner-nav a.active{order:-1}
-    /* Composer stack, no overlaps: composer, action pills above it,
-       uploaded-file chips above those. */
+    body[data-page="ask"] main{
+      margin-left:max(24px,calc((100% - 410px - 860px)/2));
+      margin-right:auto;padding-bottom:190px}
+    body[data-page="ask"] .composer,
+    body[data-page="ask"] .composer-actions,
+    body[data-page="ask"] .doc-strip{
+      left:max(24px,calc((100% - 410px - 860px)/2));
+      transform:none;
+      width:min(860px,calc(100% - 470px))}
     body[data-page="ask"] .composer-actions{
-      position:fixed;bottom:96px;left:50%;
-      transform:translateX(-50%);
-      width:min(860px,calc(100% - 32px));z-index:39;margin:0}
+      position:fixed;bottom:96px;z-index:39;margin:0}
     body[data-page="ask"] .doc-strip{bottom:142px}
-    body[data-page="ask"] main{padding-bottom:190px}
+    body[data-page="ask"] .composer:focus-within{
+      transform:none;padding:10px 14px}
   }
 </style>
 </head>
@@ -2167,7 +2175,7 @@ function scrollChatBottom(smooth){
   else window.scrollTo({top:document.body.scrollHeight, behavior});
 }
 
-function addMsg(text, cls, citations, confidence, image){
+function addMsg(text, cls, citations, confidence, image, replaceEl){
   const div = document.createElement('div');
   div.className = 'msg ' + cls;
   if(cls === 'bot'){
@@ -2243,10 +2251,17 @@ function addMsg(text, cls, citations, confidence, image){
     div.append(document.createElement('br'), chip);
   }
   const follow = nearChatBottom() || div.classList.contains('you');
-  $('chat').append(div);
-  // Only follow new messages if the user is already near the bottom
-  // (or just sent one). Never yank the chat while they are reading.
-  if(follow) scrollChatBottom(true);
+  if(replaceEl && replaceEl.parentNode){
+    /* Swap the streaming bubble for the finished one in the same
+       frame, so the answer never blinks out and back in. */
+    replaceEl.parentNode.replaceChild(div, replaceEl);
+    if(follow) scrollChatBottom(false);
+  }else{
+    $('chat').append(div);
+    // Only follow new messages if the user is already near the bottom
+    // (or just sent one). Never yank the chat while they are reading.
+    if(follow) scrollChatBottom(true);
+  }
   return div;
 }
 
@@ -2447,11 +2462,10 @@ async function askQuestion(q){
     streamDone = true;
     kickReveal();
     while(revealQueue) await new Promise(r => setTimeout(r, 30));
-    pending.remove();
     const answer = final ? final.answer : shownText;
     addMsg(answer, 'bot',
            final ? final.citations : [], final ? final.confidence : null,
-           final ? final.image : null);
+           final ? final.image : null, pending);
     lastAnswer = answer;
     speak(answer);
   }catch(err){
