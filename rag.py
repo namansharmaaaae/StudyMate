@@ -393,6 +393,11 @@ class StudyAssistant:
         identity questions never reach the LLM."""
         import time as _time
         started = _time.time()
+        # The user's own words beat the language picker: asking for
+        # Hinglish, or writing Hindi in Roman letters, must never
+        # produce a Devanagari answer.
+        if guardrails.wants_hinglish(question, history):
+            lang = "hinglish"
         label = guardrails.classify(question)
         guardrails.METRICS.incr(f"classify.{label}")
         canned = {"identity": guardrails.STUDYMATE_SUMMARY,
@@ -440,6 +445,12 @@ class StudyAssistant:
             guardrails.METRICS.incr("model.small_retry_big")
             self._route = "big"
             result = self._ask_inner(question, **kwargs)
+        if lang == "hinglish" and any(
+                "\u0900" <= ch <= "\u097f"
+                for ch in result.get("answer", "")):
+            import translate as tr
+            result = {**result,
+                      "answer": tr.to_hinglish(result["answer"])}
         answer, redactions = guardrails.redact(result.get("answer", ""))
         if redactions:
             guardrails.METRICS.incr("pii.redacted", redactions)
@@ -897,7 +908,13 @@ class StudyAssistant:
                         + self.MODE_INSTRUCTIONS.get(mode, "")
                         + self._profile_context(user_profile)
                         + ((" " + user_memory) if user_memory else "")
-                        + self._length_instruction(question)},
+                        + self._length_instruction(question)
+                        + (" LANGUAGE RULE: the student writes Hindi "
+                           "in Roman letters or asked for Hinglish. "
+                           "Reply in Roman Hinglish only. Use zero "
+                           "Devanagari characters."
+                           if guardrails.wants_hinglish(
+                               question, history) else "")},
         ]
         for turn in (history or [])[-6:]:
             if turn.get("role") in ("user", "assistant") and turn.get("content"):

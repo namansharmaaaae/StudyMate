@@ -2352,6 +2352,12 @@ async function askQuestion(q){
       // sees the normal Thinking indicator.
       await Promise.allSettled([...pendingDocs.values()]);
     }
+    /* Asking for Hinglish switches the language picker too, so a
+       stuck Hindi setting cannot force Devanagari answers. */
+    if(/hinglish|hindlish|hindi me (jawab|baat) mat/i.test(q)){
+      $('lang-picker').value = 'hinglish';
+      localStorage.setItem('studymate-lang', 'hinglish');
+    }
     const response = await fetch('/api/ask/stream', {
       method:'POST', headers:{'Content-Type':'application/json'},
       signal: currentAbort.signal,

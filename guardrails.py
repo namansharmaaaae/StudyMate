@@ -129,6 +129,31 @@ GREETING_ANSWER = (
     "and I'll help you learn from them."
 )
 
+_HINGLISH_WORDS = re.compile(
+    r"\b(kya|hai|hain|kaise|kaisa|kaisi|kyun|kyu|kab|kahan|kaun|"
+    r"mera|meri|mujhe|tum|tumhe|baat|karo|kro|batao|samjhao|"
+    r"yaar|bhai|arre|bhondu|nahi|mat|mein|me|ho|raha|rahi|"
+    r"gaya|gayi|chahiye|wala|wali|acha|accha|theek)\b", re.I)
+
+
+def wants_hinglish(question: str, history=None) -> bool:
+    """True when the user asked for Hinglish, or is writing Hindi in
+    Roman letters. Their words beat a stuck language picker set to
+    Hindi, which would force Devanagari answers."""
+    texts = [question or ""]
+    for turn in (history or [])[-6:]:
+        if turn.get("role") == "user":
+            texts.append(turn.get("content") or "")
+    joined = " ".join(texts).lower()
+    if re.search(r"hinglish|hindlish|hindi me (jawab|baat) mat|"
+                 r"roman (me|mein|hindi)|english letters", joined):
+        return True
+    q = question or ""
+    if any("\u0900" <= ch <= "\u097f" for ch in q):
+        return False  # they wrote Devanagari themselves
+    return len(_HINGLISH_WORDS.findall(q)) >= 2
+
+
 def chat_answer(question: str) -> str:
     """A human reply to a bare exclamation or slang word. The user is
     talking, not asking for a dictionary definition."""
