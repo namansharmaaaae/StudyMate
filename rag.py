@@ -422,6 +422,8 @@ class StudyAssistant:
         label = guardrails.classify(question)
         guardrails.METRICS.incr(f"classify.{label}")
         canned = {"identity": guardrails.STUDYMATE_SUMMARY,
+                  "owner": guardrails.OWNER_ANSWER,
+                  "naman": guardrails.NAMAN_ANSWER,
                   "greeting": guardrails.GREETING_ANSWER,
                   "jailbreak": guardrails.JAILBREAK_ANSWER}.get(label)
         if canned is not None:
