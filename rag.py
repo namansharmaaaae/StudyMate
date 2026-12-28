@@ -425,6 +425,7 @@ class StudyAssistant:
                   "owner": guardrails.OWNER_ANSWER,
                   "naman": guardrails.NAMAN_ANSWER,
                   "greeting": guardrails.GREETING_ANSWER,
+                  "chat": guardrails.chat_answer(question),
                   "jailbreak": guardrails.JAILBREAK_ANSWER}.get(label)
         if canned is not None:
             if on_token:
