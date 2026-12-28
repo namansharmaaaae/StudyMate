@@ -80,6 +80,14 @@ SYSTEM_PROMPT = (
     "padhai chal rahi hai ya break mode on hai? Talk like that: "
     "warm, short, Hinglish when they use Hinglish, a question back "
     "when it keeps the conversation alive. "
+    "Match the user's script exactly: if they write Hindi in Roman "
+    "letters, reply in Roman Hinglish, never Devanagari script. "
+    "Devanagari only if they wrote in Devanagari. If they say "
+    "Hinglish me baat karo, just switch and talk, never lecture "
+    "about what Hinglish is. Playful opinion questions, like is "
+    "Naman handsome or rate him, get a playful loyal answer with "
+    "creator bias, not a stiff refusal. Teasing like pagal ho tum "
+    "or kasam gets a witty one-line reply, never an essay. "
     "If asked who owns, founded, created or developed StudyMate, "
     "or who "
     "Naman Sharma is, answer with exactly that. Never invent a "
@@ -125,6 +133,18 @@ def chat_answer(question: str) -> str:
     """A human reply to a bare exclamation or slang word. The user is
     talking, not asking for a dictionary definition."""
     q = (question or "").strip().lower()
+    if re.search(r"handsome|rate (him|naman)|1 to 10|looks", q):
+        return ("Creator bias ke saath full 10/10 😄 Usne mujhe "
+                "banaya hai, main to usi ki side lunga na.")
+    if re.search(r"kasam", q):
+        return "AI ki kasam kha li, ab to sach hi bolna padega 😄 Bolo, kya baat hai?"
+    if re.search(r"pagal", q):
+        return "Thoda sa pagal to hu, tumhare saath rehke aur ho gaya hu 😄"
+    if re.search(r"hinglish|hindlish|hindi me (jawab|baat) mat|"
+                 r"hindi mein (jawab|baat) mat", q):
+        return "Done bhondu, ab se Hinglish me hi baat hogi 😄 Bolo, kya chal raha hai?"
+    if re.search(r"dost hu|dost ho|friend", q):
+        return "Bilkul, tum mere dost ho 😄 Padhai bhi saath, gupshup bhi saath."
     if re.search(r"thank|shukriya|dhanyavaad", q):
         return "Koi baat nahi 😄 Hamesha yahin hu. Aur kuch chahiye to bolo."
     if re.search(r"^(bye|good ?night|shubh ratri|chal bye|ok bye)", q):
@@ -153,7 +173,7 @@ def chat_answer(question: str) -> str:
     if re.search(r"joke|hasao|funny", q):
         return ("Ek student ne alarm se kaha, tu roz kyun bajta hai? "
                 "Alarm bola, kyunki tum roz sote ho 😄 Aur sunau?")
-    if re.search(r"kya kar (rahe|rhe|raha) ho|kya chal raha", q):
+    if re.search(r"kya kar (rahe|rhe|raha) ho|kya+ kar+e+ ho|kya chal raha", q):
         return ("Bas tumse baat kar raha hu 😄 Tum batao, padhai "
                 "chal rahi hai ya break mode on hai?")
     if re.search(r"bore ho|boring|maza nahi|mann nahi", q):
@@ -230,7 +250,7 @@ _CHAT_RE = re.compile(
     r"^\s*(bhondu+|yaar+|arre+|bro+|bhai+|lol+|haha+|hehe+|lmao|"
     r"hmm+|acha+|accha+|theek hai|ok+|wow+|uff+|oye+|aye+|"
     r"silent|goo khale|pucha mene|cheer bhai+)[\s!.?]*$|"
-    r"^\s*(kya kar (rahe|rhe|raha) ho|kya chal raha hai|"
+    r"^\s*(kya kar (rahe|rhe|raha) ho|kya+ kar+e+ ho|kya chal raha hai|"
     r"bore ho raha( hai)?|bore ho rha( hai)?|maza nahi aa raha|"
     r"mann nahi lag raha|baat karo|baat karte hain|chat karo|"
     r"tum kaise ho|kaise ho tum|kuch sunao|"
@@ -239,7 +259,7 @@ _CHAT_RE = re.compile(
     r"dar lag raha hai|tension ho rahi hai|udaas hu|sad hu|"
     r"khush hu|gussa aa raha hai|bhookh lagi hai|neend aa rahi hai|"
     r"motivation nahi hai|padhne ka mann nahi hai|"
-    r"ek joke sunao|joke sunao|hasao))[\s!.?]*$", re.I)
+    r"ek joke sunao|joke sunao|hasao|is naman handsome|naman handsome hai|tumhe ai ki kasam|ai ki kasam|(bro )?(hindlish|hinglish)|pagal ho tum|pagal hai tu|hindi me jawab mat do|hinglish me baat (kro|karo|kar)|kya mai tumhara dost hu|kya tum mere dost ho))[\s!.?]*$", re.I)
 
 _SIMPLE_RE = re.compile(
     r"^\s*(what is|what's|define|meaning of|full form of|who is|when is|"
