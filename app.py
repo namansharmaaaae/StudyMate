@@ -616,6 +616,8 @@ class Handler(BaseHTTPRequestHandler):
             user = auth_db.upsert_google_user(
                 profile.get("sub", ""), profile.get("email", ""),
                 profile.get("name", ""))
+        except auth.AuthError as exc:
+            return fail(str(exc))
         except Exception:
             return fail("Google sign-in failed. Try again.")
         token = auth_db.create_session(user["id"])
@@ -666,6 +668,8 @@ class Handler(BaseHTTPRequestHandler):
             user = auth_db.upsert_github_user(
                 profile.get("id", ""), profile.get("email", ""),
                 profile.get("name", ""))
+        except auth.AuthError as exc:
+            return fail(str(exc))
         except Exception:
             return fail("GitHub sign-in failed. Try again.")
         token = auth_db.create_session(user["id"])
@@ -750,6 +754,31 @@ class Handler(BaseHTTPRequestHandler):
                            "questions": total_questions,
                            **auth_db.admin_counts()},
                 "observability": guardrails.METRICS.snapshot()})
+        elif path.startswith("/api/admin/users/"):
+            if not self._is_admin(user):
+                self._send_json({"error": "Admins only."}, 403)
+                return
+            try:
+                target_id = int(path[len("/api/admin/users/"):])
+            except ValueError:
+                self._send_json({"error": "not found"}, 404)
+                return
+            target = auth_db.get_user(target_id)
+            if target is None:
+                self._send_json({"error": "User not found."}, 404)
+                return
+            chats = workspace_for(target_id).store.state.get("chats", [])
+            questions = sum(
+                1 for c in chats for m in c.get("messages", [])
+                if m.get("role") == "user")
+            self._send_json({
+                "user": {**target, "chats": len(chats),
+                         "questions": questions,
+                         "active_sessions":
+                             auth_db.user_session_count(target_id)},
+                "chats": [{"id": c.get("id"), "title": c.get("title"),
+                           "messages": c.get("messages", [])}
+                          for c in chats]})
         elif path == "/api/progress":
             self._send_json(workspace.progress.report())
         elif path == "/api/export":
@@ -931,7 +960,25 @@ class Handler(BaseHTTPRequestHandler):
     def _api_post(self, body: dict, user: dict,
                   workspace: Workspace) -> None:
         assistant, store = workspace.assistant, workspace.store
-        if self.path == "/api/upload":
+        if (self.path.startswith("/api/admin/users/")
+                and self.path.endswith("/block")):
+            if not self._is_admin(user):
+                return self._send_json({"error": "Admins only."}, 403)
+            try:
+                target_id = int(self.path[len("/api/admin/users/"):-len("/block")])
+            except ValueError:
+                return self._send_json({"error": "not found"}, 404)
+            target = auth_db.get_user(target_id)
+            if target is None:
+                return self._send_json(
+                    {"error": "User not found."}, 404)
+            if target_id == user["id"] or self._is_admin(target):
+                return self._send_json(
+                    {"error": "You cannot block an admin account."}, 400)
+            updated = auth_db.set_blocked(
+                target_id, bool(body.get("blocked")))
+            return self._send_json({"user": updated})
+        elif self.path == "/api/upload":
             name = body.get("name", "notes.txt")
             # Every upload is processed in the background: the file is
             # accepted instantly and the UI polls until it is ready.

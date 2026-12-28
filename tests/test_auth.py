@@ -284,6 +284,84 @@ class TestAuthAndIsolation(unittest.TestCase):
         self.assertEqual([d["name"] for d in data["documents"]],
                          ["biology.txt"])
 
+    def test_admin_user_detail_and_block(self):
+        os.environ["ADMIN_EMAILS"] = "admin@example.com"
+        try:
+            admin, victim = self.client(), self.client()
+            status, admin_data, _ = self.register(
+                admin, "admin@example.com", name="Admin")
+            self.assertEqual(status, 201)
+            status, victim_data, _ = self.register(
+                victim, "victim@example.com", name="Victim")
+            self.assertEqual(status, 201)
+            victim_id = victim_data["user"]["id"]
+            victim.request("POST", "/api/ask",
+                           {"question": "What is photosynthesis?"})
+
+            # A normal user cannot see details or block anyone.
+            status, _, _ = victim.request(
+                "GET", f"/api/admin/users/{victim_id}")
+            self.assertEqual(status, 403)
+            status, _, _ = victim.request(
+                "POST", f"/api/admin/users/{victim_id}/block",
+                {"blocked": True})
+            self.assertEqual(status, 403)
+
+            # Admin sees the user's chats and questions.
+            status, data, _ = admin.request(
+                "GET", f"/api/admin/users/{victim_id}")
+            self.assertEqual(status, 200)
+            self.assertEqual(data["user"]["email"], "victim@example.com")
+            self.assertGreaterEqual(data["user"]["questions"], 1)
+            messages = [m for c in data["chats"]
+                        for m in c["messages"]]
+            self.assertTrue(any(
+                m["role"] == "user"
+                and "photosynthesis" in m["content"].lower()
+                for m in messages))
+
+            # Admin cannot block their own account.
+            status, _, _ = admin.request(
+                "POST",
+                f"/api/admin/users/{admin_data['user']['id']}/block",
+                {"blocked": True})
+            self.assertEqual(status, 400)
+
+            # Blocking signs the user out everywhere and stops login
+            # by password and by email code.
+            status, data, _ = admin.request(
+                "POST", f"/api/admin/users/{victim_id}/block",
+                {"blocked": True})
+            self.assertEqual(status, 200)
+            self.assertTrue(data["user"]["blocked"])
+            status, _, _ = victim.request("GET", "/api/stats")
+            self.assertEqual(status, 401)
+            status, data, _ = self.client().request(
+                "POST", "/auth/login",
+                {"email": "victim@example.com",
+                 "password": "Password123!"})
+            self.assertEqual(status, 403)
+            self.assertIn("blocked", data["error"])
+            code = app.auth_db.create_login_otp("victim@example.com")
+            status, data, _ = self.client().request(
+                "POST", "/auth/login-otp/verify",
+                {"email": "victim@example.com", "code": code})
+            self.assertEqual(status, 403)
+
+            # Unblocking lets them log in again.
+            status, data, _ = admin.request(
+                "POST", f"/api/admin/users/{victim_id}/block",
+                {"blocked": False})
+            self.assertEqual(status, 200)
+            self.assertFalse(data["user"]["blocked"])
+            status, _, _ = self.client().request(
+                "POST", "/auth/login",
+                {"email": "victim@example.com",
+                 "password": "Password123!"})
+            self.assertEqual(status, 200)
+        finally:
+            os.environ.pop("ADMIN_EMAILS", None)
+
 
 if __name__ == "__main__":
     unittest.main()

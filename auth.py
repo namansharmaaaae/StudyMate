@@ -117,7 +117,8 @@ class AuthDB:
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS college TEXT NOT NULL DEFAULT ''",
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS course TEXT NOT NULL DEFAULT ''",
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS year TEXT NOT NULL DEFAULT ''",
-                "ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_done INTEGER NOT NULL DEFAULT 0"])
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_done INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS blocked INTEGER NOT NULL DEFAULT 0"])
         else:
             self.db.script([
                 "CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY"
@@ -132,7 +133,8 @@ class AuthDB:
                     "college TEXT NOT NULL DEFAULT ''",
                     "course TEXT NOT NULL DEFAULT ''",
                     "year TEXT NOT NULL DEFAULT ''",
-                    "profile_done INTEGER NOT NULL DEFAULT 0"):
+                    "profile_done INTEGER NOT NULL DEFAULT 0",
+                    "blocked INTEGER NOT NULL DEFAULT 0"):
                 try:
                     self.db.execute(
                         f"ALTER TABLE users ADD COLUMN {column}")
@@ -147,7 +149,16 @@ class AuthDB:
                 "college": row.get("college") or "",
                 "course": row.get("course") or "",
                 "year": row.get("year") or "",
-                "profile_done": bool(row.get("profile_done"))}
+                "profile_done": bool(row.get("profile_done")),
+                "blocked": bool(row.get("blocked")),
+                "created_at": row.get("created_at")}
+
+    @staticmethod
+    def _check_blocked(row: dict | None) -> None:
+        if row is not None and row.get("blocked"):
+            raise AuthError(
+                "This account has been blocked. "
+                "Please contact the admin.", 403)
 
     def update_profile(self, user_id: int, name: str, college: str,
                        course: str, year: str) -> dict:
@@ -198,6 +209,7 @@ class AuthDB:
         if row is None or not _check_password(password or "",
                                               row["password_hash"]):
             raise AuthError("Invalid email or password.", 401)
+        self._check_blocked(row)
         return self._public(row)
 
     def upsert_google_user(self, google_sub: str, email: str,
@@ -224,6 +236,7 @@ class AuthDB:
                         " WHERE id = ?",
                         (google_sub, (name or "").strip()[:80], user_id))
             row = (self.db.execute("SELECT * FROM users WHERE id = ?", (user_id,)) or [None])[0]
+        self._check_blocked(row)
         return self._public(row)
 
     def upsert_github_user(self, github_id: str, email: str,
@@ -254,6 +267,7 @@ class AuthDB:
                     (github_id, (name or "").strip()[:80], user_id))
             row = (self.db.execute(
                 "SELECT * FROM users WHERE id = ?", (user_id,)) or [None])[0]
+        self._check_blocked(row)
         return self._public(row)
 
     # -- sessions --------------------------------------------------------------
@@ -261,6 +275,10 @@ class AuthDB:
         token = secrets.token_urlsafe(32)
         now = time.time()
         with self._lock:
+            row = (self.db.execute(
+                "SELECT blocked FROM users WHERE id = ?", (user_id,))
+                or [None])[0]
+            self._check_blocked(row)
             self.db.execute(
                 "DELETE FROM sessions WHERE expires_at < ?", (now,))
             self.db.execute(
@@ -278,7 +296,9 @@ class AuthDB:
                 " WHERE s.token_hash = ? AND s.expires_at > ?",
                 (_token_hash(token), time.time()))
             row = rows[0] if rows else None
-        return self._public(row) if row else None
+        if row is None or row.get("blocked"):
+            return None
+        return self._public(row)
 
     def user_exists(self, email: str) -> bool:
         email = (email or "").strip().lower()
@@ -399,6 +419,7 @@ class AuthDB:
         user = (self.db.execute(
             "SELECT * FROM users WHERE id = ?", (rows[0]["user_id"],))
             or [None])[0]
+        self._check_blocked(user)
         return self._public(user) if user else None
 
     def reset_with_otp(self, email: str, code: str,
@@ -475,6 +496,32 @@ class AuthDB:
         rows = self.db.execute(
             "SELECT * FROM users ORDER BY id")
         return [self._public(r) for r in rows]
+
+    def get_user(self, user_id: int) -> dict | None:
+        rows = self.db.execute(
+            "SELECT * FROM users WHERE id = ?", (user_id,))
+        return self._public(rows[0]) if rows else None
+
+    def set_blocked(self, user_id: int, blocked: bool) -> dict | None:
+        """Block/unblock an account. Blocking also ends every live
+        session, so the user is signed out everywhere at once."""
+        with self._lock:
+            self.db.execute(
+                "UPDATE users SET blocked = ? WHERE id = ?",
+                (1 if blocked else 0, user_id))
+            if blocked:
+                self.db.execute(
+                    "DELETE FROM sessions WHERE user_id = ?", (user_id,))
+            rows = self.db.execute(
+                "SELECT * FROM users WHERE id = ?", (user_id,))
+        return self._public(rows[0]) if rows else None
+
+    def user_session_count(self, user_id: int) -> int:
+        rows = self.db.execute(
+            "SELECT COUNT(*) AS n FROM sessions"
+            " WHERE user_id = ? AND expires_at > ?",
+            (user_id, time.time()))
+        return rows[0]["n"] if rows else 0
 
     def admin_counts(self) -> dict:
         self._shared_table()

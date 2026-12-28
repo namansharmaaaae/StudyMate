@@ -1319,6 +1319,28 @@
   .admin-row small{display:block;color:var(--muted)}
   .admin-row .nums{text-align:right;white-space:nowrap;color:var(--muted);
     font-size:13px}
+  .admin-row.clickable{cursor:pointer;border-radius:10px;
+    padding-left:8px;padding-right:8px}
+  .admin-row.clickable:hover{background:var(--surface-2)}
+  .blocked-badge{display:inline-block;margin-left:8px;padding:1px 8px;
+    border-radius:999px;background:var(--bad-bg);color:var(--bad);
+    font-size:11px;font-weight:700;vertical-align:middle}
+  .admin-detail{margin-top:18px;border:1px solid var(--border);
+    border-radius:16px;padding:18px;background:var(--surface)}
+  .admin-detail h3{font-family:Fraunces,serif;font-size:22px;margin:0 0 4px}
+  .admin-detail .meta{color:var(--muted);font-size:13.5px;line-height:1.7}
+  .admin-actions{display:flex;gap:10px;margin:14px 0 4px;flex-wrap:wrap}
+  .block-btn{border:1px solid var(--bad);color:var(--bad);
+    background:transparent;border-radius:999px;padding:8px 16px;
+    font:inherit;font-weight:600;cursor:pointer}
+  .block-btn.unblock{border-color:var(--ok);color:var(--ok)}
+  .admin-chat{border-top:1px solid var(--border);padding:14px 0 4px;
+    margin-top:14px}
+  .admin-chat h4{margin:0 0 10px;font-size:15px}
+  .admin-msg{margin:0 0 12px;line-height:1.6}
+  .admin-msg .who{font-size:12px;font-weight:700;color:var(--muted);
+    text-transform:uppercase;letter-spacing:.06em;margin-bottom:2px}
+  .admin-msg.user .body{font-weight:600}
   .profile-open{display:flex;align-items:center;gap:9px;background:none;
     border:0;padding:4px 6px;margin:-4px -6px;border-radius:12px;
     cursor:pointer;color:inherit;font:inherit;text-align:left}
@@ -1470,7 +1492,10 @@
     <h1>Dashboard</h1>
     <div id="admin-totals" class="admin-grid"></div>
     <h2 class="admin-h2">Users</h2>
+    <p class="empty" style="margin:0 0 6px">Tap a user to see their
+      details and chats.</p>
     <div id="admin-users"></div>
+    <div id="admin-detail"></div>
     <h2 class="admin-h2">This server session</h2>
     <div id="admin-obs"></div>
   </div>
@@ -3241,6 +3266,7 @@ function showAuth(message){
   $('view-shared').hidden = true;
   $('admin-totals').innerHTML = '';
   $('admin-users').innerHTML = '';
+  $('admin-detail').innerHTML = '';
   $('admin-obs').innerHTML = '';
   if(location.hash === '#/admin')
     history.replaceState(null, '', location.pathname + location.search);
@@ -3492,6 +3518,7 @@ async function showAdmin(){
      or if this account turns out not to be an admin. */
   $('admin-totals').innerHTML = '';
   $('admin-users').innerHTML = '';
+  $('admin-detail').innerHTML = '';
   $('admin-obs').innerHTML = '';
   window.scrollTo(0, 0);
   try{
@@ -3505,8 +3532,11 @@ async function showAdmin(){
       `<div class="admin-card"><b>${n}</b><span>${label}</span></div>`
     ).join('');
     $('admin-users').innerHTML = data.users.map(u => `
-      <div class="admin-row">
-        <div><b>${esc(u.name)}</b>
+      <div class="admin-row clickable" role="button" tabindex="0"
+           onclick="openAdminUser(${u.id})"
+           onkeydown="if(event.key==='Enter')openAdminUser(${u.id})">
+        <div><b>${esc(u.name)}</b>${u.blocked
+          ? '<span class="blocked-badge">Blocked</span>' : ''}
           <small>${esc(u.email)}${u.course ? ' · ' + esc(u.course) : ''}${u.year ? ' · Year ' + esc(u.year) : ''}${u.college ? ' · ' + esc(u.college) : ''}</small></div>
         <div class="nums">${u.questions} questions<br>${u.chats} chats</div>
       </div>`).join('') || '<p class="empty">No users yet.</p>';
@@ -3521,7 +3551,73 @@ async function showAdmin(){
     $('admin-totals').innerHTML =
       '<p class="empty">Admins only.</p>';
     $('admin-users').innerHTML = '';
+    $('admin-detail').innerHTML = '';
     $('admin-obs').innerHTML = '';
+  }
+}
+async function openAdminUser(id){
+  const box = $('admin-detail');
+  box.innerHTML = '<p class="empty">Loading user…</p>';
+  try{
+    const data = await api('/api/admin/users/' + id);
+    const u = data.user;
+    const joined = u.created_at
+      ? new Date(u.created_at * 1000).toLocaleDateString('en-IN',
+          {day:'numeric', month:'long', year:'numeric'})
+      : 'unknown';
+    const isSelf = currentUser && currentUser.id === u.id;
+    const chatsHtml = (data.chats || []).map(c => `
+      <div class="admin-chat">
+        <h4>${esc(c.title || 'Untitled chat')}</h4>
+        ${(c.messages || []).map(m => `
+          <div class="admin-msg ${m.role === 'user' ? 'user' : ''}">
+            <div class="who">${m.role === 'user'
+              ? esc(u.name) : 'StudyMate'}</div>
+            <div class="body">${m.role === 'user'
+              ? esc(m.content || '')
+              : formatAnswer(m.content || '')}</div>
+          </div>`).join('') || '<p class="empty">No messages.</p>'}
+      </div>`).join('');
+    box.innerHTML = `
+      <div class="admin-detail">
+        <h3>${esc(u.name)}${u.blocked
+          ? '<span class="blocked-badge">Blocked</span>' : ''}</h3>
+        <div class="meta">
+          ${esc(u.email)}<br>
+          Joined ${joined}${u.college
+            ? ' · ' + esc(u.college) : ''}${u.course
+            ? ' · ' + esc(u.course) : ''}${u.year
+            ? ' · Year ' + esc(u.year) : ''}<br>
+          ${u.questions} questions · ${u.chats} chats ·
+          ${u.active_sessions} active sessions
+        </div>
+        <div class="admin-actions">
+          ${isSelf ? '' : `<button type="button"
+            class="block-btn${u.blocked ? ' unblock' : ''}"
+            onclick="toggleAdminBlock(${u.id}, ${u.blocked ? 'false' : 'true'})">
+            ${u.blocked ? 'Unblock account' : 'Block account'}</button>`}
+          <button type="button" class="quiet"
+            onclick="$('admin-detail').innerHTML=''">Close</button>
+        </div>
+        ${chatsHtml || '<p class="empty">This user has not asked anything yet.</p>'}
+      </div>`;
+    box.scrollIntoView({behavior:'smooth', block:'start'});
+  }catch(err){
+    box.innerHTML = '<p class="empty">' + esc(err.message) + '</p>';
+  }
+}
+async function toggleAdminBlock(id, blocked){
+  const ok = confirm(blocked
+    ? 'Block this account? They will be signed out everywhere and cannot log in again until you unblock them.'
+    : 'Unblock this account? They will be able to log in again.');
+  if(!ok) return;
+  try{
+    await api('/api/admin/users/' + id + '/block', {blocked});
+    showPopup(blocked ? 'Account blocked.' : 'Account unblocked.', true);
+    await showAdmin();
+    openAdminUser(id);
+  }catch(err){
+    showPopup(err.message || 'Could not update this account.');
   }
 }
 async function boot(){
