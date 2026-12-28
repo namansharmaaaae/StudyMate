@@ -39,7 +39,7 @@ class TestGuardrails(unittest.TestCase):
             self.assertNotIn("Ankit", result["answer"], question)
             self.assertNotIn("Pvt", result["answer"], question)
         result = assistant.ask("Who is naman sharma")
-        self.assertIn("creator of StudyMate", result["answer"])
+        self.assertIn("creator and owner of StudyMate", result["answer"])
         self.assertIn("Amity University Rajasthan", result["answer"])
         self.assertNotIn("author", result["answer"].lower())
         self.assertIn("Synoriq", result["answer"])
