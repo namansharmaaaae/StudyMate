@@ -1,9 +1,7 @@
-"""Persistent state for StudyMate: document library, chat history,
-spaced-repetition schedule and quiz progress.
+"""Per-user state: library metadata, chats, SRS schedule, progress.
 
-Everything lives in one JSON file under the data directory
-(STUDY_MATE_DATA_DIR, default ./studymate_data) so the library survives
-server restarts. Writes are atomic (temp file + rename).
+Postgres when DATABASE_URL is set, else one JSON file per user under
+the data directory. JSON writes are atomic (temp file + rename).
 """
 from __future__ import annotations
 

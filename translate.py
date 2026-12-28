@@ -1,12 +1,7 @@
-"""Translation for summaries and answers, with zero API keys.
+"""Translation via Google Translate's free endpoint, stdlib only.
 
-Uses Google Translate's free public endpoint (the same one the
-deep-translator package wraps) via the standard library only, so the
-project keeps its zero-dependency promise. If the network or endpoint
-is unavailable, callers get the original text back plus a flag saying
-translation did not happen — never a silent fake.
-
-Set STUDY_MATE_TRANSLATE=off to disable (fully offline mode).
+On failure callers get the original text back plus a flag.
+STUDY_MATE_TRANSLATE=off disables it.
 """
 from __future__ import annotations
 
@@ -16,7 +11,6 @@ import re
 import urllib.parse
 import urllib.request
 
-# code -> display name, shown in the UI language picker
 LANGUAGES = {
     "original": "Original language",
     "en": "English",
@@ -58,7 +52,6 @@ _CONSONANTS = set("कखगघङचछजझञटठडढणतथदधन�
 
 
 def to_hinglish(text: str) -> str:
-    """Transliterate Devanagari Hindi into Roman script (Hinglish)."""
     out, i = [], 0
     while i < len(text):
         pair = text[i:i + 2]
@@ -83,7 +76,6 @@ def to_hinglish(text: str) -> str:
 
 
 def detect_script(text: str) -> str:
-    """Rough source-language guess from script, for 'already in target'."""
     for ch in text:
         if "ऀ" <= ch <= "ॿ":
             return "hi"
@@ -127,7 +119,7 @@ def translate(text: str, target: str) -> tuple[str, bool]:
     if target not in LANGUAGES:
         return text, False
     if detect_script(text) == target:
-        return text, False  # already in that language
+        return text, False
     key = (text, target)
     if key in _cache:
         return _cache[key], True
@@ -151,7 +143,6 @@ def translate_many(texts: list[str], target: str) -> tuple[list[str], bool]:
     parts = [p.strip() for p in joined.split("\n")]
     if done and len(parts) == len(texts):
         return parts, True
-    # fall back to per-item translation
     out, any_done = [], False
     for t in texts:
         translated, ok = translate(t, target)

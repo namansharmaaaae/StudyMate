@@ -1,18 +1,10 @@
-"""Dense embeddings + FAISS vector search for StudyMate.
+"""Dense embeddings + FAISS vector search.
 
-Three embedding providers, chosen by the STUDY_MATE_EMBEDDER env var:
-
-  auto (default)        sentence-transformers if installed, else fastembed,
-                        else the built-in hashing fallback
-  sentence-transformers semantic embeddings via all-MiniLM-L6-v2 (384 dims)
-  fastembed             semantic embeddings via ONNX (no PyTorch needed)
-  hashing               zero-dependency fallback so the app and tests always
-                        run; lexical, NOT semantic — for plumbing/demo only
-  off                   disable dense retrieval (TF-IDF only)
-
-Vectors are L2-normalised, so inner product == cosine similarity, which is
-what FAISS IndexFlatIP computes. If faiss-cpu is not installed, an exact
-NumPy/Python cosine search is used instead and reported honestly in stats.
+Provider via STUDY_MATE_EMBEDDER: auto (sentence-transformers, else
+fastembed, else the hashing fallback), hashing (lexical, not semantic),
+or off (TF-IDF only). Vectors are L2-normalised, so FAISS IndexFlatIP
+inner product is cosine similarity; without faiss-cpu an exact cosine
+search is used instead.
 """
 from __future__ import annotations
 
@@ -30,11 +22,7 @@ def _normalise(vec: list[float]) -> list[float]:
 
 
 class HashingEmbedder:
-    """Deterministic bag-of-words + character n-gram hashing vectors.
-
-    This keeps the FAISS pipeline testable with no downloads, but it does
-    not understand paraphrases the way a real embedding model does.
-    """
+    """Hashing vectors: no downloads, but not semantic."""
 
     name = "hashing-fallback (not semantic)"
     semantic = False
@@ -104,7 +92,6 @@ class FastEmbedEmbedder:
 
 
 def get_embedder(preference: str | None = None):
-    """Return an embedder, or None when dense retrieval is switched off."""
     preference = (preference or os.environ.get("STUDY_MATE_EMBEDDER", "auto")).lower()
     if preference in ("off", "none", "tfidf"):
         return None
@@ -114,7 +101,6 @@ def get_embedder(preference: str | None = None):
         return SentenceTransformerEmbedder()
     if preference == "fastembed":
         return FastEmbedEmbedder()
-    # auto: best available semantic provider, else the fallback
     for cls in (SentenceTransformerEmbedder, FastEmbedEmbedder):
         try:
             return cls()
@@ -124,7 +110,6 @@ def get_embedder(preference: str | None = None):
 
 
 class VectorIndex:
-    """FAISS IndexFlatIP when faiss-cpu is installed; exact cosine otherwise."""
 
     def __init__(self, chunks, embedder):
         self.chunks = list(chunks)
@@ -209,30 +194,3 @@ class VectorIndex:
         scored.sort(key=lambda pair: pair[1], reverse=True)
         return scored[:top_k]
 
-    # -- persistence -------------------------------------------------------
-    def save(self, directory: str) -> dict:
-        """Persist the FAISS index (or raw vectors) plus chunk metadata."""
-        import json
-        from pathlib import Path
-
-        path = Path(directory)
-        path.mkdir(parents=True, exist_ok=True)
-        meta = {
-            "backend": self.backend,
-            "embedder": self.embedder.name,
-            "dim": self.embedder.dim,
-            "chunks": [
-                {"doc_id": c.doc_id, "doc_name": c.doc_name, "page": c.page,
-                 "index": c.index, "text": c.text}
-                for c in self.chunks
-            ],
-        }
-        if self._faiss_index is not None:
-            import faiss
-
-            faiss.write_index(self._faiss_index, str(path / "index.faiss"))
-        else:
-            meta["vectors"] = self._vectors
-        (path / "index_meta.json").write_text(json.dumps(meta), encoding="utf-8")
-        return {"saved_to": str(path), "backend": self.backend,
-                "chunks": len(self.chunks)}

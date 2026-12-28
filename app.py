@@ -1,28 +1,9 @@
-"""AI Study Assistant — web server (Python standard library only).
+"""StudyMate web server (Python standard library only).
 
-Run:  python3 app.py            ->  http://localhost:8000
-      py app.py                 (Windows)
+Run: python3 app.py  ->  http://localhost:8000   (Windows: py app.py)
 
-Multi-user: register/login with email + password, or Google sign-in when
-GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET are set. Every account gets its
-own private workspace (library, history, flashcards, progress) under
-<data dir>/users/<user_id>/ — one user's documents are never visible to
-another. All /api/* endpoints require a session cookie.
-
-Features: hybrid retrieval (TF-IDF + embeddings/FAISS) with cross-encoder
-re-ranking, cited answers with confidence, chat history with follow-up
-question rewriting, answer modes (standard / ELI5 / exam / one-liner),
-streaming answers, summary, flashcards with SM-2 spaced repetition,
-quiz with weak-topic tracking, timed mock tests, exports (Anki/Markdown),
-PDF/DOCX/PPTX/TXT/MD uploads, OCR for scanned material, YouTube lecture
-transcripts, and a persistent per-user library that survives restarts.
-
-Optional packages:
-  pip install -r requirements-embeddings.txt   # FAISS + embeddings (+pypdf)
-  pip install pytesseract pdf2image Pillow     # OCR (+ tesseract/poppler)
-  pip install youtube-transcript-api           # YouTube captions
-Set OPENAI_API_KEY / GROQ_API_KEY / GEMINI_API_KEY / XAI_API_KEY to switch
-from extractive answers to LLM-generated ones.
+Every account gets a private workspace; all /api/* endpoints need a
+session cookie. Optional packages and LLM keys: see README.
 """
 from __future__ import annotations
 
@@ -134,8 +115,7 @@ _workspaces_lock = threading.Lock()
 jobs: dict[str, dict] = {}
 
 
-def configure(data_dir: str | Path | None = None) -> None:
-    """Point auth + workspaces at a data directory (used by tests)."""
+def configure(data_dir: str | Path | None = None) -> None:  # tests pass a temp dir
     global DATA_DIR, auth_db
     DATA_DIR = Path(data_dir) if data_dir else _data_dir()
     auth_db = auth.AuthDB(DATA_DIR)
@@ -172,10 +152,8 @@ def _run_upload_job(job_id: str, user_id: int, name: str, body: dict) -> None:
 
 def _send_otp_email(email: str, code: str, purpose: str = "reset") -> bool:
     """Brevo HTTP API (Render free blocks SMTP ports)."""
-    import urllib.request
     key = os.environ.get("BREVO_API_KEY", "")
     if not key:
-        globals()["LAST_SMTP_ERROR"] = "BREVO_API_KEY not set"
         return False
     payload = json.dumps({
         "sender": {"email": os.environ.get("SMTP_FROM",
@@ -190,12 +168,12 @@ def _send_otp_email(email: str, code: str, purpose: str = "reset") -> bool:
                         "It expires in 10 minutes. If you did not ask "
                         "for this, ignore this email."),
     }).encode()
-    req = urllib.request.Request(
+    req = Request(
         "https://api.brevo.com/v3/smtp/email", data=payload,
         headers={"api-key": key, "Content-Type": "application/json",
                  "User-Agent": "StudyMate/1.0"})
     try:
-        with urllib.request.urlopen(req, timeout=20) as resp:
+        with urlopen(req, timeout=20) as resp:
             return resp.status in (200, 201)
     except Exception as exc:
         detail = ""
@@ -203,38 +181,12 @@ def _send_otp_email(email: str, code: str, purpose: str = "reset") -> bool:
             detail = exc.read().decode()[:200]
         except Exception:
             pass
-        globals()["LAST_SMTP_ERROR"] = f"{type(exc).__name__}: {exc} {detail}"
         print(f"otp email failed: {exc} {detail}", flush=True)
         return False
 
 
-def _send_reset_email(email: str, token: str) -> bool:
-    import smtplib
-    from email.message import EmailMessage
-    try:
-        msg = EmailMessage()
-        msg["Subject"] = "Reset your StudyMate password"
-        msg["From"] = os.environ.get("SMTP_FROM", "studymate@localhost")
-        msg["To"] = email
-        base = os.environ.get("APP_URL", "https://studymate-vc79.onrender.com")
-        msg.set_content(
-            f"Reset your password within 1 hour:\n{base}/#/reset?token={token}")
-        with smtplib.SMTP(os.environ["SMTP_HOST"],
-                          int(os.environ.get("SMTP_PORT", "587")),
-                          timeout=20) as smtp:
-            smtp.starttls()
-            if os.environ.get("SMTP_USER"):
-                smtp.login(os.environ["SMTP_USER"],
-                           os.environ.get("SMTP_PASSWORD", ""))
-            smtp.send_message(msg)
-        return True
-    except Exception as exc:
-        print(f"reset email failed: {exc}", flush=True)
-        return False
-
 
 def _current_chat(state):
-    """The chat open in the window, not just the newest one."""
     chats = state.get("chats", [])
     cid = state.get("current_chat_id")
     return next((c for c in chats if c["id"] == cid),
@@ -242,7 +194,6 @@ def _current_chat(state):
 
 
 def _save_turn(workspace, question: str, answer: str) -> None:
-    """Keep the chat (not the files) in the database."""
     state = workspace.store.state
     state["history"] = (state["history"] + [
         {"role": "user", "content": question},
@@ -301,38 +252,25 @@ def _open_pdf(data: bytes, password: str = ""):
     return reader
 
 
-def pdf_text_pages(data: bytes, password: str = "") -> list[str] | None:
-    """Text-layer pages, or None if the PDF is scanned (needs OCR)."""
-    try:
-        reader = _open_pdf(data, password)
-    except ImportError:
-        return None
-    pages = [(page.extract_text() or "") for page in reader.pages]
-    return pages if any(p.strip() for p in pages) else None
-
 
 def extract_pdf_pages(data: bytes, password: str = "") -> list[str]:
     try:
-        from pypdf import PdfReader
+        reader = _open_pdf(data, password)
     except ImportError as exc:
         raise RuntimeError(
             "PDF support needs the pypdf package: run `py -m pip install pypdf` on Windows (or `python3 -m pip install pypdf`), "
             "or upload .txt/.md notes instead."
         ) from exc
-    reader = _open_pdf(data, password)
     pages = [(page.extract_text() or "") for page in reader.pages]
     if not any(page.strip() for page in pages):
-        # Scanned PDF with no text layer -> OCR fallback.
         pages = ingest.ocr_pdf_pages(data)
     return pages
 
 
 def _describe_image(data: bytes, name: str) -> str:
-    """Vision model describes the photo so questions can be asked."""
     key = os.environ.get("GROQ_API_KEY", "")
     if not key:
         return ""
-    import urllib.request
     mime = ("image/png" if name.endswith(".png") else
             "image/webp" if name.endswith(".webp") else "image/jpeg")
     # Groq retired llama-4-scout (vision) on 2026-07-17; the
@@ -348,13 +286,13 @@ def _describe_image(data: bytes, name: str) -> str:
              f"data:{mime};base64," + base64.b64encode(data).decode()}},
         ]}],
     }).encode()
-    req = urllib.request.Request(
+    req = Request(
         "https://api.groq.com/openai/v1/chat/completions", data=payload,
         headers={"Authorization": f"Bearer {key}",
                  "Content-Type": "application/json",
                  "User-Agent": "StudyMate/1.0"})
     try:
-        with urllib.request.urlopen(req, timeout=40) as resp:
+        with urlopen(req, timeout=40) as resp:
             data_out = json.loads(resp.read())
         return data_out["choices"][0]["message"]["content"]
     except Exception as exc:
@@ -407,10 +345,9 @@ def _rate_limited(key: str, limit: int, window: float = 600) -> bool:
 
 
 class Handler(BaseHTTPRequestHandler):
-    def log_message(self, *args):  # keep the console clean
+    def log_message(self, *args):
         pass
 
-    # -- helpers -------------------------------------------------------------
     def _send_json(self, payload: dict, status: int = 200,
                    headers: dict | None = None) -> None:
         body = json.dumps(payload).encode()
@@ -446,7 +383,6 @@ class Handler(BaseHTTPRequestHandler):
             raise _TooLarge()
         return json.loads(self.rfile.read(length) or b"{}")
 
-    # -- auth helpers ----------------------------------------------------------
     def _cookies(self) -> dict:
         jar = SimpleCookie()
         try:
@@ -503,7 +439,6 @@ class Handler(BaseHTTPRequestHandler):
         host = self.headers.get("Host", "localhost:8000")
         return f"{proto}://{host}/auth/google/callback"
 
-    # -- GET -------------------------------------------------------------------
     def do_GET(self):
         parsed = urlparse(self.path)
         path, query = parsed.path, parse_qs(parsed.query)
@@ -803,7 +738,6 @@ class Handler(BaseHTTPRequestHandler):
                 study.export_summary_markdown(assistant.summary()),
                 "text/markdown; charset=utf-8", "studymate-summary.md")
 
-    # -- POST ------------------------------------------------------------------
     def do_POST(self):
         try:
             body = self._read_json()
@@ -954,7 +888,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json({"error": str(exc)}, exc.status)
         except RuntimeError as exc:
             self._send_json({"error": str(exc)}, 400)
-        except Exception as exc:  # surface errors to the UI instead of crashing
+        except Exception as exc:
             self._send_json({"error": f"{type(exc).__name__}: {exc}"}, 500)
 
     def _api_post(self, body: dict, user: dict,
@@ -980,8 +914,6 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_json({"user": updated})
         elif self.path == "/api/upload":
             name = body.get("name", "notes.txt")
-            # Every upload is processed in the background: the file is
-            # accepted instantly and the UI polls until it is ready.
             job_id = uuid.uuid4().hex[:12]
             jobs[job_id] = {"status": "processing",
                             "user_id": user["id"], "name": name}
@@ -1071,10 +1003,11 @@ class Handler(BaseHTTPRequestHandler):
         history = body.get("history")
         if history is None:
             history = workspace.store.state["history"]
+        user = self._current_user() or {}
         if stream:
-            return self._ask_stream(body, workspace, question, history)
-        result = workspace.assistant.ask(question, history=history, user_name=(self._current_user() or {}).get('name',''),
-                                       user_profile=self._current_user(),
+            return self._ask_stream(body, workspace, question, history, user)
+        result = workspace.assistant.ask(question, history=history, user_name=user.get('name',''),
+                                       user_profile=user,
                                        user_memory=_memory_context(workspace),
             mode=body.get("mode", "standard"),
             lang=body.get("lang", "original"),
@@ -1082,9 +1015,7 @@ class Handler(BaseHTTPRequestHandler):
         _save_turn(workspace, question, result["answer"])
         return self._send_json(result)
 
-    def _ask_stream(self, body, workspace, question, history) -> None:
-        # Server-sent events while the answer is being generated:
-        # token events as words arrive, then done with citations.
+    def _ask_stream(self, body, workspace, question, history, user) -> None:
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-cache")
@@ -1100,8 +1031,8 @@ class Handler(BaseHTTPRequestHandler):
             streamed.append(text)
             send("token", {"text": text})
         try:
-            result = workspace.assistant.ask(question, history=history, user_name=(self._current_user() or {}).get('name',''),
-                                       user_profile=self._current_user(),
+            result = workspace.assistant.ask(question, history=history, user_name=user.get('name',''),
+                                       user_profile=user,
                                        user_memory=_memory_context(workspace),
                 mode=body.get("mode", "standard"),
                 lang=body.get("lang", "original"),
@@ -1120,7 +1051,7 @@ class Handler(BaseHTTPRequestHandler):
                           "image": result.get("image"),
                           "answer": result["answer"]})
         except (BrokenPipeError, ConnectionResetError):
-            pass  # client went away mid-stream
+            pass
 
 
 def create_server(port: int) -> ThreadingHTTPServer:

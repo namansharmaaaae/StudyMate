@@ -5,11 +5,16 @@ Queries are written with ? placeholders (SQLite style); for Postgres
 they are translated to %s. Rows come back as plain dicts.
 """
 from __future__ import annotations
-import os, sqlite3, threading
+
+import os
+import sqlite3
+import threading
 from pathlib import Path
+
 
 def database_url() -> str:
     return os.environ.get("DATABASE_URL", "").strip()
+
 
 class DB:
     def __init__(self, sqlite_path: str | Path):
@@ -58,7 +63,6 @@ class DB:
             return self._run(go)
 
     def insert_id(self, sql: str, params: tuple = ()) -> int:
-        """INSERT and return the new row id, on either backend."""
         with self._lock:
             def go():
                 if self.pg:

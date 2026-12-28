@@ -1,14 +1,9 @@
-"""Accounts and sessions for StudyMate (Python standard library only).
+"""Accounts and sessions (stdlib only; Postgres or SQLite via db.py).
 
-Users and sessions live in a small SQLite database under the data
-directory (STUDY_MATE_DATA_DIR, default ./studymate_data). Passwords are
-stored as salted PBKDF2-HMAC-SHA256 hashes; session cookies carry a
-random token whose SHA-256 hash is what the database keeps, so a leaked
-database does not leak usable sessions.
-
-Google sign-in uses the OAuth 2.0 authorization-code flow and is enabled
-only when GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are set in the
-environment. Email + password accounts work either way.
+Passwords are salted PBKDF2-HMAC-SHA256 hashes. Session cookies carry a
+random token; only its SHA-256 hash is stored, so a leaked database
+does not leak usable sessions. Google/GitHub sign-in turn on when
+their client id/secret env vars are set.
 """
 from __future__ import annotations
 
@@ -18,22 +13,20 @@ import json
 import os
 import re
 import secrets
-import sqlite3
-
-import db as dbmod
 import threading
 import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
+import db as dbmod
+
 SESSION_COOKIE = "studymate_session"
-SESSION_TTL_SECONDS = 30 * 24 * 3600  # 30 days
+SESSION_TTL_SECONDS = 30 * 24 * 3600
 _PBKDF2_ITERATIONS = 200_000
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-# Strong password: 8-20 chars with lowercase, UPPERCASE, a number and a
-# special character. Applied when a password is SET (register/reset),
-# never at login, so existing passwords keep working.
+# Applied when a password is set (register/reset), never at login,
+# so existing passwords keep working.
 PASSWORD_RE = re.compile(
     r"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,20}$")
 PASSWORD_RULE = ("Password must be 8 to 20 characters and include "
@@ -53,7 +46,6 @@ GOOGLE_USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
 
 
 class AuthError(Exception):
-    """User-facing auth failure with an HTTP status."""
 
     def __init__(self, message: str, status: int = 400):
         super().__init__(message)
@@ -96,7 +88,6 @@ def validate_credentials(email: str, password: str, name: str = "") -> tuple[str
 
 
 class AuthDB:
-    """SQLite-backed users + sessions. One connection, lock-guarded."""
 
     def __init__(self, data_dir: str | Path):
         self.dir = Path(data_dir)
@@ -141,7 +132,6 @@ class AuthDB:
                 except Exception:
                     pass  # column already exists
 
-    # -- users ---------------------------------------------------------------
     @staticmethod
     def _public(row: dict) -> dict:
         return {"id": row["id"], "email": row["email"],
@@ -229,12 +219,11 @@ class AuthDB:
                      time.time()))
             else:
                 user_id = row["id"]
-                if True:
-                    self.db.execute(
-                        "UPDATE users SET google_sub = ?,"
-                        " name = CASE WHEN name = '' THEN ? ELSE name END"
-                        " WHERE id = ?",
-                        (google_sub, (name or "").strip()[:80], user_id))
+                self.db.execute(
+                    "UPDATE users SET google_sub = ?,"
+                    " name = CASE WHEN name = '' THEN ? ELSE name END"
+                    " WHERE id = ?",
+                    (google_sub, (name or "").strip()[:80], user_id))
             row = (self.db.execute("SELECT * FROM users WHERE id = ?", (user_id,)) or [None])[0]
         self._check_blocked(row)
         return self._public(row)
@@ -270,7 +259,6 @@ class AuthDB:
         self._check_blocked(row)
         return self._public(row)
 
-    # -- sessions --------------------------------------------------------------
     def create_session(self, user_id: int) -> str:
         token = secrets.token_urlsafe(32)
         now = time.time()
@@ -308,60 +296,36 @@ class AuthDB:
             "SELECT id FROM users WHERE email = ?", (email,))
         return bool(rows)
 
+    def _reset_table(self) -> None:
+        self.db.execute(
+            "CREATE TABLE IF NOT EXISTS password_resets ("
+            "token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL,"
+            " expires_at DOUBLE PRECISION NOT NULL)" if self.db.pg else
+            "CREATE TABLE IF NOT EXISTS password_resets ("
+            "token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL,"
+            " expires_at REAL NOT NULL)")
+
     def verify_otp(self, email: str, code: str) -> bool:
         """Check a reset code without consuming it (reset does that)."""
         email = (email or "").strip().lower()
         code = (code or "").strip()
         if not email or not code:
             return False
-        self.db.execute(
-            "CREATE TABLE IF NOT EXISTS password_resets ("
-            "token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL,"
-            " expires_at DOUBLE PRECISION NOT NULL)" if self.db.pg else
-            "CREATE TABLE IF NOT EXISTS password_resets ("
-            "token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL,"
-            " expires_at REAL NOT NULL)")
+        self._reset_table()
         rows = self.db.execute(
             "SELECT user_id FROM password_resets"
             " WHERE token_hash = ? AND expires_at > ?",
             (_token_hash(email + ":" + code), time.time()))
         return bool(rows)
 
-    def create_reset_token(self, email: str) -> str | None:
-        email = (email or "").strip().lower()
-        rows = self.db.execute(
-            "SELECT id FROM users WHERE email = ?", (email,))
-        if not rows:
-            return None
-        token = secrets.token_urlsafe(32)
-        self.db.execute(
-            "CREATE TABLE IF NOT EXISTS password_resets ("
-            "token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL,"
-            " expires_at DOUBLE PRECISION NOT NULL)" if self.db.pg else
-            "CREATE TABLE IF NOT EXISTS password_resets ("
-            "token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL,"
-            " expires_at REAL NOT NULL)")
-        self.db.execute(
-            "INSERT INTO password_resets (token_hash, user_id, expires_at)"
-            " VALUES (?, ?, ?)",
-            (_token_hash(token), rows[0]["id"], time.time() + 3600))
-        return token
-
     def create_otp(self, email: str) -> str | None:
-        """6-digit code for password reset, 10-minute expiry."""
         email = (email or "").strip().lower()
         rows = self.db.execute(
             "SELECT id FROM users WHERE email = ?", (email,))
         if not rows:
             return None
         code = f"{secrets.randbelow(1000000):06d}"
-        self.db.execute(
-            "CREATE TABLE IF NOT EXISTS password_resets ("
-            "token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL,"
-            " expires_at DOUBLE PRECISION NOT NULL)" if self.db.pg else
-            "CREATE TABLE IF NOT EXISTS password_resets ("
-            "token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL,"
-            " expires_at REAL NOT NULL)")
+        self._reset_table()
         self.db.execute(
             "DELETE FROM password_resets WHERE user_id = ?",
             (rows[0]["id"],))
@@ -430,13 +394,7 @@ class AuthDB:
 
     def reset_password(self, token: str, new_password: str) -> bool:
         validate_password(new_password)
-        self.db.execute(
-            "CREATE TABLE IF NOT EXISTS password_resets ("
-            "token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL,"
-            " expires_at DOUBLE PRECISION NOT NULL)" if self.db.pg else
-            "CREATE TABLE IF NOT EXISTS password_resets ("
-            "token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL,"
-            " expires_at REAL NOT NULL)")
+        self._reset_table()
         rows = self.db.execute(
             "SELECT user_id FROM password_resets"
             " WHERE token_hash = ? AND expires_at > ?",
@@ -469,18 +427,16 @@ class AuthDB:
                            messages: list) -> str:
         """Snapshot a chat behind an unguessable link. Anyone with
         the link can read it; only the hash is stored."""
-        import json as _json
         token = secrets.token_urlsafe(24)
         self._shared_table()
         self.db.execute(
             "INSERT INTO shared_chats (token_hash, user_id, title,"
             " messages, created_at) VALUES (?, ?, ?, ?, ?)",
             (_token_hash(token), user_id, (title or "Shared chat")[:120],
-             _json.dumps(messages[-60:]), time.time()))
+             json.dumps(messages[-60:]), time.time()))
         return token
 
     def get_shared_chat(self, token: str) -> dict | None:
-        import json as _json
         if not token:
             return None
         self._shared_table()
@@ -490,7 +446,7 @@ class AuthDB:
         if not rows:
             return None
         return {"title": rows[0]["title"],
-                "messages": _json.loads(rows[0]["messages"])}
+                "messages": json.loads(rows[0]["messages"])}
 
     def list_users(self) -> list[dict]:
         rows = self.db.execute(
@@ -542,8 +498,6 @@ class AuthDB:
                 (_token_hash(token),))
 
 
-# -- Google OAuth ---------------------------------------------------------------
-
 def google_enabled() -> bool:
     return bool(os.environ.get("GOOGLE_CLIENT_ID")
                 and os.environ.get("GOOGLE_CLIENT_SECRET"))
@@ -562,7 +516,6 @@ def google_auth_url(redirect_uri: str, state: str) -> str:
 
 
 def google_exchange_code(code: str, redirect_uri: str) -> dict:
-    """Swap the authorization code for tokens, then fetch the profile."""
     body = urllib.parse.urlencode({
         "code": code,
         "client_id": os.environ["GOOGLE_CLIENT_ID"],
@@ -588,8 +541,6 @@ def google_exchange_code(code: str, redirect_uri: str) -> dict:
     return profile
 
 
-# -- GitHub OAuth ----------------------------------------------------------------
-
 def github_enabled() -> bool:
     return bool(os.environ.get("GITHUB_CLIENT_ID")
                 and os.environ.get("GITHUB_CLIENT_SECRET"))
@@ -607,7 +558,6 @@ def github_auth_url(redirect_uri: str, state: str) -> str:
 
 
 def github_exchange_code(code: str, redirect_uri: str) -> dict:
-    """Swap the code for a token, then fetch profile + verified email."""
     body = urllib.parse.urlencode({
         "code": code,
         "client_id": os.environ["GITHUB_CLIENT_ID"],

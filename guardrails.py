@@ -1,8 +1,8 @@
-"""StudyMate AI identity, guardrails, semantic cache, routing, metrics.
+"""Identity answers, input classification, PII redaction, cache, metrics.
 
-Ponytail version: stdlib only. The classifier is pattern-based (fast, free,
-no extra model call); the cache reuses token similarity so a repeated or
-near-identical question never reaches the LLM twice.
+Stdlib only. The classifier is pattern-based (no extra model call);
+the cache reuses token similarity so a repeated question does not
+reach the LLM twice.
 """
 from __future__ import annotations
 
@@ -93,11 +93,6 @@ SYSTEM_PROMPT = (
     "PAN numbers, or anyone's private email or phone number. "
 )
 
-IDENTITY_ANSWER = (
-    "I'm **StudyMate AI** — the study assistant built into StudyMate. "
-    "Ask me anything, or upload your notes and I'll answer from them "
-    "with sources, summaries, flashcards and quizzes."
-)
 
 OWNER_ANSWER = (
     "StudyMate was built by **Naman Sharma**, a final-year B.Tech CSE "
@@ -273,7 +268,6 @@ def classify(question: str) -> str:
     return "complex"
 
 
-# -- PII / secret redaction on the way out --------------------------------
 
 _REDACTIONS = [
     (re.compile(r"\b(?:sk|gsk|xai)[-_][A-Za-z0-9_\-]{16,}\b"), "[redacted key]"),
@@ -296,19 +290,14 @@ def redact(text: str) -> tuple[str, int]:
     return text, count
 
 
-# -- Semantic cache ---------------------------------------------------------
-
 def _tokens(text: str) -> set[str]:
     return set(re.findall(r"[a-z0-9]+", (text or "").lower()))
 
 
 class SemanticCache:
-    """Near-duplicate questions return the cached answer, no LLM call.
-
-    Similarity is token Jaccard on the normalised question, scoped by
-    answer mode and a fingerprint of the user's documents, so uploading
-    new notes never serves a stale notes answer.
-    """
+    """Near-duplicate questions return the cached answer. Scoped by
+    mode and a document fingerprint, so new notes never serve stale
+    answers."""
 
     def __init__(self, max_entries: int = 200, ttl: float = 3600,
                  threshold: float = 0.8):
@@ -345,8 +334,6 @@ class SemanticCache:
                 "result": dict(result), "at": time.time()})
             del self._entries[:-self.max_entries]
 
-
-# -- Observability ------------------------------------------------------------
 
 class Metrics:
     def __init__(self):

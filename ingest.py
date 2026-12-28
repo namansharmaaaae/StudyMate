@@ -1,9 +1,7 @@
-"""Extra ingestion: DOCX, PPTX, OCR (images + scanned PDFs) and YouTube.
+"""Ingestion: DOCX, PPTX, OCR (images + scanned PDFs) and YouTube.
 
-DOCX/PPTX are zip archives of XML, so they are parsed with the standard
-library only — no python-docx needed. OCR and YouTube captions use
-optional packages when installed and fail with a clear, actionable error
-when they are not.
+DOCX/PPTX are zip archives of XML, parsed with the standard library.
+OCR and YouTube captions use optional packages when installed.
 """
 from __future__ import annotations
 
@@ -118,8 +116,6 @@ def _ocr(pytesseract, image) -> str:
     return text
 
 
-# -- YouTube -------------------------------------------------------------------
-
 _VIDEO_ID_RE = re.compile(
     r"(?:youtube\.com/(?:watch\?[^#]*v=|shorts/|embed/|live/)|youtu\.be/)"
     r"([A-Za-z0-9_-]{11})")
@@ -172,7 +168,6 @@ def _transcript_via_package(video_id: str) -> str | None:
                     continue
     except Exception:
         pass
-    # 2) Direct fetch with a broad language preference list.
     for languages in (["en", "en-IN", "hi", "hi-IN"], None):
         try:
             fetched = (api.fetch(video_id, languages=languages)
@@ -191,8 +186,7 @@ def _transcript_via_package(video_id: str) -> str | None:
 
 
 def _transcript_via_captions(video_id: str) -> str | None:
-    """Stdlib fallback: read captionTracks from the watch page, fetch the
-    timed-text XML and flatten it."""
+    """Fallback: captionTracks from the watch page, flattened."""
     try:
         html = _fetch(f"https://www.youtube.com/watch?v={video_id}").decode(
             "utf-8", "ignore")
@@ -202,7 +196,6 @@ def _transcript_via_captions(video_id: str) -> str | None:
         tracks = json.loads(match.group(1))
         if not tracks:
             return None
-        # Prefer English, then any track.
         track = next((t for t in tracks
                       if t.get("languageCode", "").startswith("en")), tracks[0])
         xml = _fetch(track["baseUrl"].replace("\\u0026", "&")).decode(
@@ -215,11 +208,8 @@ def _transcript_via_captions(video_id: str) -> str | None:
 
 
 def youtube_transcript(url: str) -> tuple[str, list[str]]:
-    """Return (document name, pages) for a lecture video's transcript.
-
-    The transcript is split into ~5-minute-ish pages so citations still
-    point somewhere meaningful.
-    """
+    """(name, pages) for a lecture transcript, split into ~5-minute
+    pages so citations point somewhere."""
     video_id = youtube_video_id(url)
     if not video_id:
         raise RuntimeError("That doesn't look like a YouTube link.")

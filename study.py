@@ -1,8 +1,6 @@
-"""Study-effectiveness features: spaced repetition (SM-2), weak-topic
-tracking, mock-test scoring and export formats.
+"""Spaced repetition (SM-2), weak topics, mock scoring, exports.
 
-All state is plain JSON-serialisable dicts so the server can persist it
-next to the document library.
+State is plain JSON-serialisable dicts so the server can persist it.
 """
 from __future__ import annotations
 
@@ -17,11 +15,7 @@ def card_id(front: str) -> str:
 
 
 class SpacedRepetition:
-    """SM-2 scheduling (the algorithm behind Anki's classic scheduler).
-
-    Each card carries: repetitions, interval_days, ease factor, due time.
-    Grades are 0-5; below 3 the card resets to a 1-day interval.
-    """
+    """SM-2 scheduling. Grades 0-5; below 3 resets to a 1-day interval."""
 
     def __init__(self, state: dict | None = None):
         self.state: dict[str, dict] = state or {}
@@ -72,7 +66,6 @@ class SpacedRepetition:
 
 
 class ProgressTracker:
-    """Per-topic quiz performance, so weak topics can be surfaced."""
 
     def __init__(self, state: dict | None = None):
         self.state: dict[str, dict] = state or {}
@@ -105,7 +98,6 @@ class ProgressTracker:
 
 
 def score_mock(questions: list[dict], answers: list[str]) -> dict:
-    """Grade a mock test and break the score down by topic."""
     results = []
     by_topic: dict[str, dict] = {}
     for question, given in zip(questions, answers):
@@ -126,8 +118,6 @@ def score_mock(questions: list[dict], answers: list[str]) -> dict:
         "by_topic": [{"topic": t, **v} for t, v in sorted(by_topic.items())],
     }
 
-
-# -- exports -----------------------------------------------------------------
 
 def export_flashcards_anki(cards: list[dict]) -> str:
     """Tab-separated front/back — Anki imports this directly."""

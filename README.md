@@ -1,16 +1,13 @@
 # StudyMate — Ask anything. Learn everything.
 
-**▶ Live demo: https://studymate-vc79.onrender.com**
-*(free tier — the first load after idle can take up to a minute to wake;
-after that it is fast. Create a free account, or tap "Try sample notes"
-after signing in to see it work instantly.)*
+**Live demo: https://studymate-vc79.onrender.com**
+*(free tier, so the first load after idle can take up to a minute.)*
 
-StudyMate is an AI study assistant built by a student, for students.
-Upload your lecture notes, PDFs or a YouTube lecture, then ask questions
-by typing or voice — in **English, Hindi or Hinglish** — and get clear
-answers **grounded in your own material, with page citations** you can
-check. It also turns the same material into summaries, flashcards,
-quizzes and timed mock tests, so revision is built in, not bolted on.
+StudyMate is an AI study assistant. Upload lecture notes, PDFs or a
+YouTube lecture, then ask questions by typing or voice, in English,
+Hindi or Hinglish. Answers are grounded in your material with page
+citations. The same material also becomes summaries, flashcards,
+quizzes and timed mock tests.
 
 ## Highlights
 
@@ -34,7 +31,7 @@ quizzes and timed mock tests, so revision is built in, not bolted on.
 - **Guardrails** — identity/jailbreak handling, PII redaction on output,
   semantic answer caching and small/large model routing, with
   observability counters.
-- **56 automated tests**, run in CI on every push.
+- **65 automated tests**, run in CI on every push.
 
 ## Tech stack
 
@@ -89,8 +86,7 @@ EMBEDDING_MODEL=BAAI/bge-base-en-v1.5     # any model your provider supports
 ```
 
 `/api/stats` reports which embedder, dimension and vector backend
-(`faiss-IndexFlatIP` or exact-cosine fallback) are live; the student-facing
-UI stays free of backend jargon and shows one quiet source line per answer.
+(`faiss-IndexFlatIP` or exact-cosine fallback) are live.
 
 ### Optional: LLM-generated answers
 
@@ -105,8 +101,7 @@ On Render, add `GEMINI_API_KEY` under the service's Environment tab.
 
 Retrieval stays the same; the retrieved chunks are sent to the LLM with an
 instruction to answer only from the notes and cite sources. Without a key,
-answers are *extractive* — composed directly from the most relevant source
-sentences, which makes hallucination impossible by construction.
+answers are *extractive*: composed directly from source sentences.
 
 ### Accounts + Google sign-in
 
@@ -162,20 +157,25 @@ the two instead of creating a duplicate workspace.
 | File | What it does |
 |---|---|
 | `rag.py` | The RAG engine: tokeniser, chunker, TF-IDF + hybrid RRF retrieval, query rewriting, answer modes + confidence, summary/flashcard/quiz generators |
-| `embeddings.py` | Embedding providers (sentence-transformers / fastembed / hashing fallback) and the FAISS vector index with persistence |
+| `embeddings.py` | Embedding providers (sentence-transformers / fastembed / hashing fallback) and the FAISS vector index |
 | `rerank.py` | Cross-encoder re-ranking (sentence-transformers / fastembed / lexical cross-feature fallback) |
 | `study.py` | SM-2 spaced repetition, weak-topic tracking, mock-test scoring, Anki/Markdown exports |
 | `ingest.py` | DOCX/PPTX extraction (stdlib), OCR for scans/photos, YouTube lecture transcripts |
-| `store.py` | Saved chats + history + progress (JSON, atomic writes) |
+| `store.py` | Per-user state: chats, history, progress (Postgres, or JSON locally) |
+| `auth.py` | Accounts, sessions, OTP codes, Google/GitHub sign-in, shared chats |
+| `guardrails.py` | Identity answers, input classification, PII redaction, answer cache, metrics |
+| `translate.py` | Answer/summary translation, Hinglish transliteration |
+| `db.py` | Postgres/SQLite adapter |
+| `icons.py` | PWA icons as base64 PNG |
 | `app.py` | Web server + JSON/SSE API (Python standard library only) |
-| `static/index.html` | Minimal single-page UI: Ask / Summary / Flashcards / Quiz / Mock test |
+| `static/index.html` | Single-page UI (Ask, Summary, Flashcards, Quiz, Mock test, admin) |
 | `data/sample_notes.md` | Sample lecture notes on RAG itself, split into 3 pages |
 | `tests/` | Unit tests — run with `python3 -m unittest discover tests` |
 
 ## Features
 
-- **Ask with citations** — every answer ends with one quiet source line
-  (file + page); component scores stay in the API for debugging.
+- **Ask with citations** — every answer ends with a source line
+  (file + page); component scores stay in the API.
 - **Cross-encoder re-ranking** — hybrid retrieval pulls a candidate pool, then
   a cross-encoder scores (question, chunk) pairs jointly and re-orders them.
   Neural when sentence-transformers/fastembed is installed; a clearly
@@ -184,17 +184,16 @@ the two instead of creating a duplicate workspace.
   standalone query using the previous question; history persists across restarts.
 - **Answer modes** — Standard, Simple (ELI5), Exam answer (bullet points),
   One-liner.
-- **Honest confidence** — answers from your notes say so; when retrieval is
-  weak the UI flags it instead of bluffing, and general questions are
-  answered directly without a "not in your PDF" disclaimer.
+- **Confidence label** — weak retrieval is flagged in the UI; general
+  questions are answered directly, with no "not in your PDF" disclaimer.
 - **Streaming answers** — server-sent events stream the answer as it arrives.
 - **Voice** — tap the microphone in the composer and ask by speaking
   (browser speech recognition, Indian English; Chrome/Edge), and toggle
   "Read aloud" to hear answers spoken back (speech synthesis). No API keys;
   recognition runs through the browser.
-- **Saved chats** — chat history, flashcard schedule and quiz (uploaded
-  documents expire after 20 minutes and are not saved)
-  progress survive restarts (`studymate_data/state.json`).
+- **Saved chats** — chat history, flashcard schedule and quiz progress
+  survive restarts. Uploaded documents do not; they expire after
+  20 minutes.
 - **Summary** — extractive key points + key terms, exportable as Markdown.
 - **Flashcards with spaced repetition** — SM-2 scheduling (Again/Hard/Good/
   Easy), due-card ordering, Anki-compatible export.
@@ -215,7 +214,7 @@ the two instead of creating a duplicate workspace.
   Google Translate's free endpoint with no API key; set
   `STUDY_MATE_TRANSLATE=off` for fully offline mode.
 
-## Design decisions (good viva material)
+## Design decisions
 
 - **Why hybrid search instead of embeddings alone?** Dense embeddings
   understand paraphrases (“stop the chatbot making things up” → the
