@@ -42,7 +42,10 @@ class TestGuardrails(unittest.TestCase):
         self.assertIn("creator of StudyMate", result["answer"])
         self.assertIn("Amity University Rajasthan", result["answer"])
         self.assertNotIn("author", result["answer"].lower())
+        self.assertIn("Synoriq", result["answer"])
+        self.assertIn("github.com/namansharmaaaae", result["answer"])
         self.assertIn("Naman Sharma", guardrails.SYSTEM_PROMPT)
+        self.assertIn("BioTrace", guardrails.SYSTEM_PROMPT)
         self.assertIn("Never invent", guardrails.SYSTEM_PROMPT)
 
     def test_jailbreak_blocked_without_llm(self):
